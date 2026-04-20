@@ -3,6 +3,7 @@ import { macOsKeychainStorage } from './macOsKeychainStorage.js'
 import { linuxSecretStorage } from './linuxSecretStorage.js'
 import { windowsCredentialStorage } from './windowsCredentialStorage.js'
 import { plainTextStorage } from './plainTextStorage.js'
+import { sqliteStorage } from './sqliteStorage.js'
 
 export interface SecureStorageData {
   codex?: {
@@ -67,6 +68,13 @@ export function getSecureStorage(options?: {
 }): SecureStorage {
   const allowPlainTextFallback = options?.allowPlainTextFallback ?? true
 
+  // Optional: allow using SQLite as primary storage with plaintext as fallback
+  const useSQLite = (process.env.OPENTONY_USE_SQLITE ?? 'false') === 'true' || process.env.OPENTONY_USE_SQLITE === '1'
+  if (useSQLite) {
+    // Primary storage is SQLite, fallback to plaintext if needed
+    return createFallbackStorage(sqliteStorage as any, plainTextStorage as any) as any
+  }
+
   if (process.platform === 'darwin') {
     return allowPlainTextFallback
       ? createFallbackStorage(macOsKeychainStorage, plainTextStorage)
@@ -87,3 +95,6 @@ export function getSecureStorage(options?: {
 
   return allowPlainTextFallback ? plainTextStorage : unavailableSecureStorage
 }
+
+// Re-export SQLite-based storage for external usage if needed
+export { sqliteStorage }

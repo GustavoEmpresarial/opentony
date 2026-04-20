@@ -1,0 +1,20 @@
+export type QuerySource =
+  | 'sdk'
+  | 'compact'
+  | 'session_memory'
+  | 'session_memory_manual'
+  | 'prompt_suggestion'
+  | 'teleport_generate_title'
+  | 'web_search_tool'
+  | 'web_fetch_apply'
+  | 'memdir_relevance'
+  | 'insights'
+  | 'auto_mode_critique'
+  | 'rename_generate_name'
+  | 'chrome_mcp'
+  | 'agent:custom'
+  | 'agent:default'
+  | `agent:${string}`
+  | 'repl_main_thread'
+  | `repl_main_thread:${string}`
+  | string

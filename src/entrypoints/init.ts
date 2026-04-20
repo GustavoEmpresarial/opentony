@@ -63,6 +63,8 @@ export const init = memoize(async (): Promise<void> => {
   try {
     const configsStart = Date.now()
     enableConfigs()
+    const { refreshUiLocaleFromSettings } = await import('../i18n/index.js')
+    refreshUiLocaleFromSettings()
     logForDiagnosticsNoPII('info', 'init_configs_enabled', {
       duration_ms: Date.now() - configsStart,
     })

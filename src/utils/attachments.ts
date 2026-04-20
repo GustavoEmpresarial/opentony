@@ -232,6 +232,7 @@ import { isAgentSwarmsEnabled } from './agentSwarmsEnabled.js'
 import { findRelevantMemories } from '../memdir/findRelevantMemories.js'
 import { memoryAge, memoryFreshnessText } from '../memdir/memoryAge.js'
 import { getAutoMemPath, isAutoMemoryEnabled } from '../memdir/paths.js'
+import { getGlobalLearningMemoryDir } from '../services/learning/LearningPipeline.js'
 import { getAgentMemoryDir } from '../tools/AgentTool/agentMemory.js'
 import {
   readUnreadMessages,
@@ -2211,7 +2212,10 @@ async function getRelevantMemoryAttachments(
       ? [getAgentMemoryDir(agentType, agentDef.memory)]
       : []
   })
-  const dirs = memoryDirs.length > 0 ? memoryDirs : [getAutoMemPath()]
+  const dirs =
+    memoryDirs.length > 0
+      ? memoryDirs
+      : Array.from(new Set([getAutoMemPath(), getGlobalLearningMemoryDir()]))
 
   const allResults = await Promise.all(
     dirs.map(dir =>
@@ -3539,7 +3543,7 @@ async function getAsyncHookResponseAttachments(): Promise<Attachment[]> {
 
 /**
  * Get teammate mailbox attachments for agent swarm communication
- * Teammates are independent Claude Code sessions running in parallel (swarms),
+ * Teammates are independent OpenTony sessions running in parallel (swarms),
  * not parent-child subagent relationships.
  *
  * This function checks two sources for messages:

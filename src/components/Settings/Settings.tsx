@@ -12,6 +12,8 @@ import { Status, buildDiagnostics } from './Status.js';
 import { Config } from './Config.js';
 import { Usage } from './Usage.js';
 import type { LocalJSXCommandContext, CommandResultDisplay } from '../../commands.js';
+import { t } from '../../i18n/index.js';
+import { getUiLocale } from '../../i18n/locale.js';
 type Props = {
   onClose: (result?: string, options?: {
     display?: CommandResultDisplay;
@@ -20,12 +22,13 @@ type Props = {
   defaultTab: 'Status' | 'Config' | 'Usage' | 'Gates';
 };
 export function Settings(t0) {
-  const $ = _c(25);
+  const $ = _c(28);
   const {
     onClose,
     context,
     defaultTab
   } = t0;
+  const uiLocale = getUiLocale();
   const [selectedTab, setSelectedTab] = useState(defaultTab);
   const [tabsHidden, setTabsHidden] = useState(false);
   const [configOwnsEsc, setConfigOwnsEsc] = useState(false);
@@ -43,7 +46,7 @@ export function Settings(t0) {
       if (tabsHidden) {
         return;
       }
-      onClose("Status dialog dismissed", {
+      onClose(t("settings.panel.statusDialogDismissed"), {
         display: "system"
       });
     };
@@ -68,28 +71,31 @@ export function Settings(t0) {
   }
   useKeybinding("confirm:no", handleEscape, t3);
   let t4;
-  if ($[5] !== context || $[6] !== diagnosticsPromise) {
-    t4 = <Tab key="status" title="Status"><Status context={context} diagnosticsPromise={diagnosticsPromise} /></Tab>;
+  if ($[5] !== context || $[6] !== diagnosticsPromise || $[25] !== uiLocale) {
+    t4 = <Tab key="status" id="Status" title={t("settings.panel.tabStatus")}><Status context={context} diagnosticsPromise={diagnosticsPromise} /></Tab>;
     $[5] = context;
     $[6] = diagnosticsPromise;
+    $[25] = uiLocale;
     $[7] = t4;
   } else {
     t4 = $[7];
   }
   let t5;
-  if ($[8] !== contentHeight || $[9] !== context || $[10] !== onClose) {
-    t5 = <Tab key="config" title="Config"><Suspense fallback={null}><Config context={context} onClose={onClose} setTabsHidden={setTabsHidden} onIsSearchModeChange={setConfigOwnsEsc} contentHeight={contentHeight} /></Suspense></Tab>;
+  if ($[8] !== contentHeight || $[9] !== context || $[10] !== onClose || $[26] !== uiLocale) {
+    t5 = <Tab key="config" id="Config" title={t("settings.panel.tabConfig")}><Suspense fallback={null}><Config context={context} onClose={onClose} setTabsHidden={setTabsHidden} onIsSearchModeChange={setConfigOwnsEsc} contentHeight={contentHeight} /></Suspense></Tab>;
     $[8] = contentHeight;
     $[9] = context;
     $[10] = onClose;
+    $[26] = uiLocale;
     $[11] = t5;
   } else {
     t5 = $[11];
   }
   let t6;
-  if ($[12] === Symbol.for("react.memo_cache_sentinel")) {
-    t6 = <Tab key="usage" title="Usage"><Usage /></Tab>;
+  if ($[12] === Symbol.for("react.memo_cache_sentinel") || $[27] !== uiLocale) {
+    t6 = <Tab key="usage" id="Usage" title={t("settings.panel.tabUsage")}><Usage /></Tab>;
     $[12] = t6;
+    $[27] = uiLocale;
   } else {
     t6 = $[12];
   }

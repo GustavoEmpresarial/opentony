@@ -1,7 +1,7 @@
 """
 smart_router.py
 ---------------
-Intelligent auto-router for openclaude.
+Intelligent auto-router for OpenTony.
 
 Instead of always using one fixed provider, the smart router:
 - Pings all configured providers on startup
@@ -21,16 +21,25 @@ Usage in server.py:
     ROUTER_STRATEGY=latency    # or: cost, balanced
     ROUTER_FALLBACK=true       # auto-retry on failure
 
-Contribution to: https://github.com/Gitlawb/openclaude
+Contribution to: OpenTony
 """
 
 import asyncio
 import logging
-import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 import httpx
+
+from config import (
+    ATOMIC_CHAT_BASE_URL,
+    BIG_MODEL,
+    OLLAMA_BASE_URL,
+    ROUTER_FALLBACK,
+    ROUTER_STRATEGY,
+    SMALL_MODEL,
+    get_env,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +61,7 @@ class Provider:
 
     @property
     def api_key(self) -> Optional[str]:
-        return os.getenv(self.api_key_env)
+        return get_env(self.api_key_env)
 
     @property
     def is_configured(self) -> bool:
@@ -90,10 +99,10 @@ class Provider:
 # ── Default provider catalogue ────────────────────────────────────────────────
 
 def build_default_providers() -> list[Provider]:
-    big = os.getenv("BIG_MODEL", "gpt-4.1")
-    small = os.getenv("SMALL_MODEL", "gpt-4.1-mini")
-    ollama_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    atomic_chat_url = os.getenv("ATOMIC_CHAT_BASE_URL", "http://127.0.0.1:1337")
+    big = BIG_MODEL or "gpt-4.1"
+    small = SMALL_MODEL or "gpt-4.1-mini"
+    ollama_url = OLLAMA_BASE_URL or "http://localhost:11434"
+    atomic_chat_url = ATOMIC_CHAT_BASE_URL or "http://127.0.0.1:1337"
 
     return [
         Provider(
@@ -114,11 +123,11 @@ def build_default_providers() -> list[Provider]:
         ),
         Provider(
           name="mistral",
-          ping_url="",
+          ping_url="https://api.mistral.ai/v1/models",
           api_key_env="MISTRAL_API_KEY",
           cost_per_1k_tokens=0.0001,
-          big_model=big if "mistral" in big else "devstral-latest",
-          small_model=small if "small" in small else "ministral-3b-latest",  
+          big_model=(big if big else "devstral-latest") if "mistral" in (big or "") else "devstral-latest",
+          small_model=(small if small else "ministral-3b-latest") if "small" in (small or "") else "ministral-3b-latest",
         ),
         Provider(
             name="ollama",
@@ -143,7 +152,7 @@ def build_default_providers() -> list[Provider]:
 
 class SmartRouter:
     """
-    Intelligently routes Claude Code API requests to the best
+    Intelligently routes OpenTony API requests to the best
     available LLM provider based on latency, cost, and health.
     """
 
@@ -152,13 +161,20 @@ class SmartRouter:
         providers: Optional[list[Provider]] = None,
         strategy: Optional[str] = None,
         fallback_enabled: Optional[bool] = None,
-    ):
+    ) -> None:
+        """Initialize the smart router.
+
+        Args:
+            providers: Optional provider catalogue override.
+            strategy: Provider selection strategy.
+            fallback_enabled: Whether failed providers can fall back.
+        """
         self.providers = providers or build_default_providers()
-        self.strategy = strategy or os.getenv("ROUTER_STRATEGY", "balanced")
+        self.strategy = strategy or ROUTER_STRATEGY or "balanced"
         self.fallback_enabled = (
             fallback_enabled
             if fallback_enabled is not None
-            else os.getenv("ROUTER_FALLBACK", "true").lower() == "true"
+            else (ROUTER_FALLBACK or "true").lower() == "true"
         )
         self._initialized = False
 
@@ -215,7 +231,7 @@ class SmartRouter:
                         f"SmartRouter: {provider.name} unhealthy "
                         f"(status={resp.status_code})"
                     )
-        except Exception as e:
+        except httpx.HTTPError as e:
             provider.healthy = False
             logger.warning(f"SmartRouter: {provider.name} unreachable — {e}")
 
@@ -238,14 +254,14 @@ class SmartRouter:
     def get_model_for_provider(
         self,
         provider: Provider,
-        claude_model: str,
+        model_name: str,
         is_large_request: bool = False,
     ) -> str:
-        """Map a Claude model name to the provider's actual model."""
+        """Map a requested model name to the provider's actual model."""
         if is_large_request:
             return provider.big_model
         is_large = any(
-            keyword in claude_model.lower()
+            keyword in model_name.lower()
             for keyword in ["opus", "sonnet", "large", "big"]
         )
         return provider.big_model if is_large else provider.small_model
@@ -269,7 +285,7 @@ class SmartRouter:
     async def route(
         self,
         messages: list[dict],
-        claude_model: str = "claude-sonnet",
+        model_name: str = "claude-sonnet",
         attempt: int = 0,
         exclude_providers: Optional[list[str]] = None,
     ) -> dict:
@@ -304,7 +320,7 @@ class SmartRouter:
         provider = min(available, key=lambda p: p.score(self.strategy))
         model = self.get_model_for_provider(
             provider,
-            claude_model,
+            model_name,
             is_large_request=large,
         )
 

@@ -124,6 +124,7 @@ export const SUPPORTED_SETTINGS: Record<string, SettingConfig> = {
     description:
       'Preferred language for Claude responses and voice dictation (e.g., "japanese", "spanish")',
   },
+
   teammateMode: {
     source: 'global',
     type: 'string',

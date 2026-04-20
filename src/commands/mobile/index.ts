@@ -1,10 +1,11 @@
 import type { Command } from '../../commands.js'
 
 const mobile = {
-  type: 'local-jsx',
+  type: 'local',
   name: 'mobile',
-  aliases: ['ios', 'android'],
-  description: 'Show QR code to download the Claude mobile app',
+  description: 'Configure Telegram chat relay',
+  supportsNonInteractive: true,
+  argumentHint: '[channels|telegram <status|on|off|token|chats|clear-token|clear-chats>]',
   load: () => import('./mobile.js'),
 } satisfies Command
 

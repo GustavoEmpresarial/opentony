@@ -12,6 +12,7 @@ import { useExitOnCtrlCDWithKeybindings } from '../../../hooks/useExitOnCtrlCDWi
 import { useSearchInput } from '../../../hooks/useSearchInput.js';
 import type { KeyboardEvent } from '../../../ink/events/keyboard-event.js';
 import { Box, Text, useTerminalFocus } from '../../../ink.js';
+import { t, tf } from '../../../i18n/index.js';
 import { useKeybinding } from '../../../keybindings/useKeybinding.js';
 import { type AutoModeDenial, getAutoModeDenials } from '../../../utils/autoModeDenials.js';
 import type { PermissionBehavior, PermissionRule, PermissionRuleValue } from '../../../utils/permissions/PermissionRule.js';
@@ -47,7 +48,7 @@ function RuleSourceText(t0) {
   } else {
     t1 = $[1];
   }
-  const t2 = `From ${t1}`;
+  const t2 = tf('common.from', { source: t1 });
   let t3;
   if ($[2] !== t2) {
     t3 = <Text dimColor={true}>{t2}</Text>;
@@ -63,11 +64,11 @@ function RuleSourceText(t0) {
 function getRuleBehaviorLabel(ruleBehavior: PermissionBehavior): string {
   switch (ruleBehavior) {
     case 'allow':
-      return 'allowed';
+      return t('permissions.behavior.allowed');
     case 'deny':
-      return 'denied';
+      return t('permissions.behavior.denied');
     case 'ask':
-      return 'ask';
+      return t('permissions.behavior.ask');
   }
 }
 
@@ -135,7 +136,7 @@ function RuleDetails(t0) {
   const ruleDescription = t6;
   let t7;
   if ($[13] !== exitState.keyName || $[14] !== exitState.pending) {
-    t7 = <Box marginLeft={3}>{exitState.pending ? <Text dimColor={true}>Press {exitState.keyName} again to exit</Text> : <Text dimColor={true}>Esc to cancel</Text>}</Box>;
+    t7 = <Box marginLeft={3}>{exitState.pending ? <Text dimColor={true}>{tf('permissions.instruction.pressAgainToExit', { key: exitState.keyName })}</Text> : <Text dimColor={true}>{t('permissions.instruction.escToCancel')}</Text>}</Box>;
     $[13] = exitState.keyName;
     $[14] = exitState.pending;
     $[15] = t7;
@@ -146,14 +147,14 @@ function RuleDetails(t0) {
   if (rule.source === "policySettings") {
     let t8;
     if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
-      t8 = <Text bold={true} color="permission">Rule details</Text>;
+      t8 = <Text bold={true} color="permission">{t('permissions.details.title')}</Text>;
       $[16] = t8;
     } else {
       t8 = $[16];
     }
     let t9;
     if ($[17] === Symbol.for("react.memo_cache_sentinel")) {
-      t9 = <Text italic={true}>This rule is configured by managed settings and cannot be modified.{"\n"}Contact your system administrator for more information.</Text>;
+      t9 = <Text italic={true}>{t('permissions.details.managedRule')}</Text>;
       $[17] = t9;
     } else {
       t9 = $[17];
@@ -187,7 +188,7 @@ function RuleDetails(t0) {
   }
   let t9;
   if ($[25] !== t8) {
-    t9 = <Text bold={true} color="error">Delete {t8} tool?</Text>;
+    t9 = <Text bold={true} color="error">{tf('permissions.details.deleteTitle', { behavior: t8 })}</Text>;
     $[25] = t8;
     $[26] = t9;
   } else {
@@ -195,7 +196,7 @@ function RuleDetails(t0) {
   }
   let t10;
   if ($[27] === Symbol.for("react.memo_cache_sentinel")) {
-    t10 = <Text>Are you sure you want to delete this permission rule?</Text>;
+    t10 = <Text>{t('permissions.details.deleteConfirm')}</Text>;
     $[27] = t10;
   } else {
     t10 = $[27];
@@ -212,10 +213,10 @@ function RuleDetails(t0) {
   let t12;
   if ($[31] === Symbol.for("react.memo_cache_sentinel")) {
     t12 = [{
-      label: "Yes",
+      label: t('common.yes'),
       value: "yes"
     }, {
-      label: "No",
+      label: t('common.no'),
       value: "no"
     }];
     $[31] = t12;
@@ -388,9 +389,9 @@ function PermissionRulesTab(t0) {
     let t8;
     if ($[10] === Symbol.for("react.memo_cache_sentinel")) {
       t8 = {
-        allow: "Claude Code won't ask before using allowed tools.",
-        ask: "Claude Code will always ask for confirmation before using these tools.",
-        deny: "Claude Code will always reject requests to use denied tools."
+        allow: t('permissions.help.allow'),
+        ask: t('permissions.help.ask'),
+        deny: t('permissions.help.deny')
       };
       $[10] = t8;
     } else {
@@ -601,7 +602,7 @@ export function PermissionRuleList(t0) {
       const options = [];
       if (tab !== "workspace" && tab !== "recent" && !query) {
         options.push({
-          label: `Add a new rule${figures.ellipsis}`,
+          label: `${t('permissions.instruction.addRule')}${figures.ellipsis}`,
           value: "add-new-rule"
         });
       }
@@ -751,7 +752,7 @@ export function PermissionRuleList(t0) {
     t14 = (rules, unreachable) => {
       setValidatedRule(null);
       for (const rule_3 of rules) {
-        setChanges(prev => [...prev, `Added ${rule_3.ruleBehavior} rule ${chalk.bold(permissionRuleValueToString(rule_3.ruleValue))}`]);
+        setChanges(prev => [...prev, tf('permissions.changes.added', { behavior: rule_3.ruleBehavior, rule: chalk.bold(permissionRuleValueToString(rule_3.ruleValue)) })]);
       }
       if (unreachable && unreachable.length > 0) {
         for (const u of unreachable) {
@@ -1067,14 +1068,14 @@ export function PermissionRuleList(t0) {
   const t23 = !isSearchMode;
   let t24;
   if ($[82] === Symbol.for("react.memo_cache_sentinel")) {
-    t24 = <Tab id="recent" title="Recently denied"><RecentDenialsTab onHeaderFocusChange={handleHeaderFocusChange} onStateChange={handleDenialStateChange} /></Tab>;
+    t24 = <Tab id="recent" title={t('permissions.tabs.recent')}><RecentDenialsTab onHeaderFocusChange={handleHeaderFocusChange} onStateChange={handleDenialStateChange} /></Tab>;
     $[82] = t24;
   } else {
     t24 = $[82];
   }
   let t25;
   if ($[83] !== sharedRulesProps) {
-    t25 = <Tab id="allow" title="Allow"><PermissionRulesTab tab="allow" {...sharedRulesProps} /></Tab>;
+    t25 = <Tab id="allow" title={t('permissions.tabs.allow')}><PermissionRulesTab tab="allow" {...sharedRulesProps} /></Tab>;
     $[83] = sharedRulesProps;
     $[84] = t25;
   } else {
@@ -1082,7 +1083,7 @@ export function PermissionRuleList(t0) {
   }
   let t26;
   if ($[85] !== sharedRulesProps) {
-    t26 = <Tab id="ask" title="Ask"><PermissionRulesTab tab="ask" {...sharedRulesProps} /></Tab>;
+    t26 = <Tab id="ask" title={t('permissions.tabs.ask')}><PermissionRulesTab tab="ask" {...sharedRulesProps} /></Tab>;
     $[85] = sharedRulesProps;
     $[86] = t26;
   } else {
@@ -1090,7 +1091,7 @@ export function PermissionRuleList(t0) {
   }
   let t27;
   if ($[87] !== sharedRulesProps) {
-    t27 = <Tab id="deny" title="Deny"><PermissionRulesTab tab="deny" {...sharedRulesProps} /></Tab>;
+    t27 = <Tab id="deny" title={t('permissions.tabs.deny')}><PermissionRulesTab tab="deny" {...sharedRulesProps} /></Tab>;
     $[87] = sharedRulesProps;
     $[88] = t27;
   } else {
@@ -1098,14 +1099,14 @@ export function PermissionRuleList(t0) {
   }
   let t28;
   if ($[89] === Symbol.for("react.memo_cache_sentinel")) {
-    t28 = <Text>Claude Code can read files in the workspace, and make edits when auto-accept edits is on.</Text>;
+    t28 = <Text>OpenTony can read files in the workspace, and make edits when auto-accept edits is on.</Text>;
     $[89] = t28;
   } else {
     t28 = $[89];
   }
   let t29;
   if ($[90] !== onExit || $[91] !== toolPermissionContext) {
-    t29 = <Tab id="workspace" title="Workspace"><Box flexDirection="column">{t28}<WorkspaceTab onExit={onExit} toolPermissionContext={toolPermissionContext} onRequestAddDirectory={handleRequestAddDirectory} onRequestRemoveDirectory={handleRequestRemoveDirectory} onHeaderFocusChange={handleHeaderFocusChange} /></Box></Tab>;
+    t29 = <Tab id="workspace" title={t('permissions.tabs.workspace')}><Box flexDirection="column">{t28}<WorkspaceTab onExit={onExit} toolPermissionContext={toolPermissionContext} onRequestAddDirectory={handleRequestAddDirectory} onRequestRemoveDirectory={handleRequestRemoveDirectory} onHeaderFocusChange={handleHeaderFocusChange} /></Box></Tab>;
     $[90] = onExit;
     $[91] = toolPermissionContext;
     $[92] = t29;

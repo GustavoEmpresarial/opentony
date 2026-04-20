@@ -380,7 +380,7 @@ export type GlobalConfig = {
   showSpinnerTree?: boolean // Whether to show the teammate spinner tree instead of pills
 
   // First start time tracking
-  firstStartTime?: string // ISO timestamp when Claude Code was first started on this machine
+  firstStartTime?: string // ISO timestamp when OpenTony was first started on this machine
 
   messageIdleNotifThresholdMs: number // How long the user has to have been idle to get a notification that Claude is done generating
 
@@ -403,8 +403,8 @@ export type GlobalConfig = {
   inputNeededNotifEnabled?: boolean
   agentPushNotifEnabled?: boolean
 
-  // Claude Code usage tracking
-  claudeCodeFirstTokenDate?: string // ISO timestamp of the user's first Claude Code OAuth token
+  // OpenTony usage tracking
+  claudeCodeFirstTokenDate?: string // ISO timestamp of the user's first OpenTony OAuth token
 
   // Model switch callout tracking (internal-only)
   modelSwitchCalloutDismissed?: boolean // Whether user chose "Don't show again"
@@ -522,7 +522,7 @@ export type GlobalConfig = {
   lspRecommendationNeverPlugins?: string[] // Plugin IDs to never suggest
   lspRecommendationIgnoredCount?: number // Track ignored recommendations (stops after 5)
 
-  // Claude Code hint protocol state (<claude-code-hint /> tags from CLIs/SDKs).
+  // OpenTony hint protocol state (<claude-code-hint /> tags from CLIs/SDKs).
   // Nested by hint type so future types (docs, mcp, ...) slot in without new
   // top-level keys.
   claudeCodeHints?: {
@@ -799,6 +799,7 @@ const TEST_GLOBAL_CONFIG_FOR_TESTING: GlobalConfig = {
 const TEST_PROJECT_CONFIG_FOR_TESTING: ProjectConfig = {
   ...DEFAULT_PROJECT_CONFIG,
 }
+let forceGlobalConfigForTesting = false
 
 export function isProjectConfigKey(key: string): key is ProjectConfigKey {
   return PROJECT_CONFIG_KEYS.includes(key as ProjectConfigKey)
@@ -828,7 +829,7 @@ function wouldLoseAuthState(fresh: {
 export function saveGlobalConfig(
   updater: (currentConfig: GlobalConfig) => GlobalConfig,
 ): void {
-  if (process.env.NODE_ENV === 'test') {
+  if (process.env.NODE_ENV === 'test' || forceGlobalConfigForTesting) {
     const config = updater(TEST_GLOBAL_CONFIG_FOR_TESTING)
     // Skip if no changes (same reference returned)
     if (config === TEST_GLOBAL_CONFIG_FOR_TESTING) {
@@ -1081,7 +1082,7 @@ function writeThroughGlobalConfigCache(config: GlobalConfig): void {
 }
 
 export function getGlobalConfig(): GlobalConfig {
-  if (process.env.NODE_ENV === 'test') {
+  if (process.env.NODE_ENV === 'test' || forceGlobalConfigForTesting) {
     return TEST_GLOBAL_CONFIG_FOR_TESTING
   }
 
@@ -1853,4 +1854,19 @@ export function _setGlobalConfigCacheForTesting(
 ): void {
   globalConfigCache.config = config
   globalConfigCache.mtime = config ? Date.now() : 0
+}
+
+export function _resetGlobalConfigForTesting(config?: GlobalConfig): void {
+  forceGlobalConfigForTesting = true
+  const next = config ?? {
+    ...DEFAULT_GLOBAL_CONFIG,
+    autoUpdates: false,
+  }
+  for (const key of Object.keys(TEST_GLOBAL_CONFIG_FOR_TESTING) as Array<
+    keyof GlobalConfig
+  >) {
+    delete TEST_GLOBAL_CONFIG_FOR_TESTING[key]
+  }
+  Object.assign(TEST_GLOBAL_CONFIG_FOR_TESTING, next)
+  _setGlobalConfigCacheForTesting(next)
 }

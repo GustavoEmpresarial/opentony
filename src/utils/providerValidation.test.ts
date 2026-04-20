@@ -12,6 +12,8 @@ const originalEnv = {
   GEMINI_ACCESS_TOKEN: process.env.GEMINI_ACCESS_TOKEN,
   GEMINI_AUTH_MODE: process.env.GEMINI_AUTH_MODE,
   GOOGLE_APPLICATION_CREDENTIALS: process.env.GOOGLE_APPLICATION_CREDENTIALS,
+  OPENTONY_SKIP_LOCAL_PROVIDER_PROBE:
+    process.env.OPENTONY_SKIP_LOCAL_PROVIDER_PROBE,
 }
 
 function restoreEnv(key: string, value: string | undefined): void {
@@ -34,6 +36,10 @@ afterEach(() => {
   restoreEnv(
     'GOOGLE_APPLICATION_CREDENTIALS',
     originalEnv.GOOGLE_APPLICATION_CREDENTIALS,
+  )
+  restoreEnv(
+    'OPENTONY_SKIP_LOCAL_PROVIDER_PROBE',
+    originalEnv.OPENTONY_SKIP_LOCAL_PROVIDER_PROBE,
   )
 })
 
@@ -91,5 +97,26 @@ test('openai missing key error includes recovery guidance and config locations',
     'set CLAUDE_CODE_USE_OPENAI=0 in your shell environment',
   )
   expect(message).toContain('Saved startup settings can come from')
-  expect(message).toContain('.openclaude-profile.json')
+  expect(message).toContain('.opentony-profile.json')
+})
+
+test('local openai-compatible unreachable returns clear error', async () => {
+  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = 'http://127.0.0.1:1/v1'
+  delete process.env.OPENAI_API_KEY
+  delete process.env.OPENTONY_SKIP_LOCAL_PROVIDER_PROBE
+
+  const message = await getProviderValidationError(process.env)
+  expect(message).toContain('Cannot reach local OpenAI-compatible server')
+  expect(message).toContain('/v1/models')
+  expect(message).toContain('/provider')
+})
+
+test('local provider probe can be skipped via env', async () => {
+  process.env.CLAUDE_CODE_USE_OPENAI = '1'
+  process.env.OPENAI_BASE_URL = 'http://127.0.0.1:1/v1'
+  delete process.env.OPENAI_API_KEY
+  process.env.OPENTONY_SKIP_LOCAL_PROVIDER_PROBE = '1'
+
+  await expect(getProviderValidationError(process.env)).resolves.toBeNull()
 })

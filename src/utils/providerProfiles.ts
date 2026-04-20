@@ -1,15 +1,25 @@
 import { randomBytes } from 'crypto'
 import {
+  getProjectPathForConfig,
   getGlobalConfig,
   saveGlobalConfig,
   type ProviderProfile,
 } from './config.js'
+import { isEnvTruthy } from './envUtils.js'
+import {
+  APP_KV_KEY_PROVIDER_PROFILES_SNAPSHOT,
+  APP_KV_NAMESPACE_PROVIDER_PROFILES,
+  deleteAppKv,
+  getAppKvJson,
+  persistProviderProfilesSnapshotToSqlite,
+} from '../persistence/sqlite/index.js'
 import type { ModelOption } from './model/modelOptions.js'
 import { getPrimaryModel, parseModelList } from './providerModels.js'
 
 export type ProviderPreset =
   | 'anthropic'
   | 'ollama'
+  | 'ollama-cloud'
   | 'openai'
   | 'moonshotai'
   | 'deepseek'
@@ -25,6 +35,8 @@ export type ProviderPreset =
   | 'minimax'
 
 export type ProviderProfileInput = {
+  /** When set, the profile is stored with this id (used by web/API sync). */
+  id?: string
   provider?: ProviderProfile['provider']
   name: string
   baseUrl: string
@@ -38,9 +50,41 @@ export type ProviderPresetDefaults = Omit<ProviderProfileInput, 'provider'> & {
 }
 
 const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434/v1'
+const DEFAULT_OLLAMA_CLOUD_BASE_URL = 'https://ollama.com/v1'
 const DEFAULT_OLLAMA_MODEL = 'llama3.1:8b'
+const DEFAULT_OLLAMA_CLOUD_MODEL = 'gpt-oss:120b'
 const PROFILE_ENV_APPLIED_FLAG = 'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED'
 const PROFILE_ENV_APPLIED_ID = 'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID'
+const LEGACY_GQWEN_API_KEY = 'gqwen'
+
+function normalizeComparableUrl(value: string | undefined): string {
+  return trimValue(value).toLowerCase().replace(/\/+$/, '')
+}
+
+function isLegacyGqwenInjectedOpenAiEnv(processEnv: NodeJS.ProcessEnv): boolean {
+  const apiKey = trimOrUndefined(processEnv.OPENAI_API_KEY)?.toLowerCase()
+  if (apiKey !== LEGACY_GQWEN_API_KEY) {
+    return false
+  }
+  const baseUrl = normalizeComparableUrl(processEnv.OPENAI_BASE_URL)
+  return (
+    baseUrl === 'http://localhost:3105' ||
+    baseUrl === 'http://localhost:3105/v1' ||
+    baseUrl === 'http://127.0.0.1:3105' ||
+    baseUrl === 'http://127.0.0.1:3105/v1'
+  )
+}
+
+/** Shell had OpenAI routing before Provider Manager markers were applied. */
+function isExplicitShellOpenAiWithoutManagerMarkers(
+  processEnv: NodeJS.ProcessEnv,
+): boolean {
+  return (
+    isEnvTruthy(processEnv.CLAUDE_CODE_USE_OPENAI) &&
+    !isEnvTruthy(processEnv[PROFILE_ENV_APPLIED_FLAG]) &&
+    !isLegacyGqwenInjectedOpenAiEnv(processEnv)
+  )
+}
 
 function trimValue(value: string | undefined): string {
   return value?.trim() ?? ''
@@ -94,6 +138,121 @@ function sanitizeProfiles(profiles: ProviderProfile[] | undefined): ProviderProf
 
 function nextProfileId(): string {
   return `provider_${randomBytes(6).toString('hex')}`
+}
+
+function mirrorManagedProviderProfilesToSqlite(config = getGlobalConfig()): void {
+  const list = config.providerProfiles ?? []
+  if (list.length === 0) {
+    const projectPath = getProjectPathForConfig()
+    console.log(`[opentony] mirrorManagedProviderProfilesToSqlite: empty global config for project ${projectPath}`)
+    persistProviderProfilesSnapshotToSqlite({
+      activeProviderProfileId: null,
+      providerProfiles: [],
+    })
+    return
+  }
+  
+  console.log(`[opentony] mirrorManagedProviderProfilesToSqlite: syncing ${list.length} profiles to SQLite`)
+  persistProviderProfilesSnapshotToSqlite({
+    activeProviderProfileId: config.activeProviderProfileId ?? null,
+    providerProfiles: list,
+  })
+}
+
+/**
+ * Restores Provider Manager profiles from the project SQLite snapshot
+ * (`<cwd>/.opentony/app-config.sqlite`) into the user global config when the
+ * latter has no saved profiles yet — e.g. new machine with only the repo
+ * folder, or an empty `~/.opentony` global file.
+ *
+ * - `OPENTONY_SKIP_SQLITE_PROVIDER_HYDRATE=1` — disable.
+ * - `OPENTONY_FORCE_SQLITE_PROVIDER_IMPORT=1` — overwrite existing global
+ *   profiles with the DB snapshot (opt-in; do not use with untrusted repos).
+ */
+export function hydrateProviderProfilesFromProjectSqlite(): void {
+  if (process.env.OPENTONY_SKIP_SQLITE_PROVIDER_HYDRATE === '1') {
+    console.log(`[opentony] hydrateProviderProfilesFromProjectSqlite: skipped via OPENTONY_SKIP_SQLITE_PROVIDER_HYDRATE`)
+    return
+  }
+
+  let raw: string | null
+  try {
+    raw = getAppKvJson(
+      APP_KV_NAMESPACE_PROVIDER_PROFILES,
+      APP_KV_KEY_PROVIDER_PROFILES_SNAPSHOT,
+    )
+  } catch (err) {
+    console.log(`[opentony] hydrateProviderProfilesFromProjectSqlite: no existing snapshot found`)
+    return
+  }
+  if (!raw) {
+    console.log(`[opentony] hydrateProviderProfilesFromProjectSqlite: empty snapshot`)
+    return
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (err) {
+    console.warn(`[opentony] hydrateProviderProfilesFromProjectSqlite: failed to parse snapshot:`, err)
+    return
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    console.warn(`[opentony] hydrateProviderProfilesFromProjectSqlite: invalid snapshot format`)
+    return
+  }
+
+  const obj = parsed as {
+    activeProviderProfileId?: unknown
+    providerProfiles?: unknown
+  }
+
+  const fromSnap = Array.isArray(obj.providerProfiles)
+    ? (obj.providerProfiles as ProviderProfile[])
+    : []
+  const profiles = sanitizeProfiles(fromSnap)
+  if (profiles.length === 0) {
+    console.log(`[opentony] hydrateProviderProfilesFromProjectSqlite: no valid profiles in snapshot`)
+    try {
+      deleteAppKv(
+        APP_KV_NAMESPACE_PROVIDER_PROFILES,
+        APP_KV_KEY_PROVIDER_PROFILES_SNAPSHOT,
+      )
+    } catch (err) {
+      console.warn(`[opentony] hydrateProviderProfilesFromProjectSqlite: failed to delete empty snapshot:`, err)
+    }
+    return
+  }
+
+  const current = getGlobalConfig()
+  const forceImport = process.env.OPENTONY_FORCE_SQLITE_PROVIDER_IMPORT === '1'
+  
+  // Log current state for debugging
+  console.log(`[opentony] hydrateProviderProfilesFromProjectSqlite: current has ${current.providerProfiles?.length ?? 0} profiles, snapshot has ${profiles.length} profiles, forceImport: ${forceImport}`)
+  
+  if (hasProviderProfiles(current) && !forceImport) {
+    console.log(`[opentony] hydrateProviderProfilesFromProjectSqlite: skipping import - existing profiles found`)
+    return
+  }
+
+  const activeFromSnap =
+    typeof obj.activeProviderProfileId === 'string'
+      ? obj.activeProviderProfileId.trim()
+      : ''
+  const activeId =
+    activeFromSnap && profiles.some(p => p.id === activeFromSnap)
+      ? activeFromSnap
+      : profiles[0]!.id
+
+  console.log(`[opentony] hydrateProviderProfilesFromProjectSqlite: importing ${profiles.length} profiles, setting active: ${activeId}`)
+
+  saveGlobalConfig(c => ({
+    ...c,
+    providerProfiles: profiles,
+    activeProviderProfileId: activeId,
+  }))
+
+  mirrorManagedProviderProfilesToSqlite()
 }
 
 function toProfile(
@@ -250,6 +409,15 @@ export function getProviderPresetDefaults(
         apiKey: process.env.MINIMAX_API_KEY ?? '',
         requiresApiKey: true,
       }
+    case 'ollama-cloud':
+      return {
+        provider: 'openai',
+        name: 'Ollama Cloud',
+        baseUrl: DEFAULT_OLLAMA_CLOUD_BASE_URL,
+        model: process.env.OPENAI_MODEL ?? DEFAULT_OLLAMA_CLOUD_MODEL,
+        apiKey: process.env.OLLAMA_API_KEY ?? process.env.OPENAI_API_KEY ?? '',
+        requiresApiKey: true,
+      }
     case 'ollama':
     default:
       return {
@@ -266,7 +434,30 @@ export function getProviderPresetDefaults(
 export function getProviderProfiles(
   config = getGlobalConfig(),
 ): ProviderProfile[] {
-  return sanitizeProfiles(config.providerProfiles)
+  const configProfiles = sanitizeProfiles(config.providerProfiles)
+  if (configProfiles.length > 0) {
+    return configProfiles
+  }
+
+  // Fall back to the project SQLite snapshot when the in-memory/global config
+  // has not been hydrated yet. This keeps startup import working without
+  // letting a stale empty snapshot mask profiles just written in this process.
+  try {
+    const raw = getAppKvJson(
+      APP_KV_NAMESPACE_PROVIDER_PROFILES,
+      APP_KV_KEY_PROVIDER_PROFILES_SNAPSHOT,
+    )
+    if (raw) {
+      const parsed = JSON.parse(raw) as { providerProfiles?: unknown }
+      if (Array.isArray(parsed.providerProfiles)) {
+        return sanitizeProfiles(parsed.providerProfiles as ProviderProfile[])
+      }
+    }
+  } catch {
+    // Fall back to global config
+  }
+
+  return configProfiles
 }
 
 export function hasProviderProfiles(config = getGlobalConfig()): boolean {
@@ -361,6 +552,24 @@ export function getActiveProviderProfile(
     return undefined
   }
 
+  // 1. Try to read from project SQLite snapshot for active ID
+  try {
+    const raw = getAppKvJson(
+      APP_KV_NAMESPACE_PROVIDER_PROFILES,
+      APP_KV_KEY_PROVIDER_PROFILES_SNAPSHOT,
+    )
+    if (raw) {
+      const parsed = JSON.parse(raw) as { activeProviderProfileId?: unknown }
+      const activeId = trimOrUndefined(parsed.activeProviderProfileId as string)
+      if (activeId) {
+        const profile = profiles.find(p => p.id === activeId)
+        if (profile) return profile
+      }
+    }
+  } catch {
+    // Fall back to global config
+  }
+
   const activeId = trimOrUndefined(config.activeProviderProfileId)
   return profiles.find(profile => profile.id === activeId) ?? profiles[0]
 }
@@ -368,6 +577,14 @@ export function getActiveProviderProfile(
 export function clearProviderProfileEnvFromProcessEnv(
   processEnv: NodeJS.ProcessEnv = process.env,
 ): void {
+  delete processEnv.OPENTONY_USE_OPENAI
+  delete processEnv.OPENTONY_USE_GEMINI
+  delete processEnv.OPENTONY_USE_MISTRAL
+  delete processEnv.OPENTONY_USE_GITHUB
+  delete processEnv.OPENTONY_USE_BEDROCK
+  delete processEnv.OPENTONY_USE_VERTEX
+  delete processEnv.OPENTONY_USE_FOUNDRY
+
   delete processEnv.CLAUDE_CODE_USE_OPENAI
   delete processEnv.CLAUDE_CODE_USE_GEMINI
   delete processEnv.CLAUDE_CODE_USE_MISTRAL
@@ -380,14 +597,24 @@ export function clearProviderProfileEnvFromProcessEnv(
   delete processEnv.OPENAI_API_BASE
   delete processEnv.OPENAI_MODEL
   delete processEnv.OPENAI_API_KEY
+  delete processEnv.GEMINI_BASE_URL
+  delete processEnv.GEMINI_MODEL
+  delete processEnv.GEMINI_API_KEY
+  delete processEnv.MISTRAL_BASE_URL
+  delete processEnv.MISTRAL_MODEL
+  delete processEnv.MISTRAL_API_KEY
+  delete processEnv.OLLAMA_BASE_URL
+  delete processEnv.OLLAMA_API_KEY
 
   delete processEnv.ANTHROPIC_BASE_URL
   delete processEnv.ANTHROPIC_MODEL
   delete processEnv.ANTHROPIC_API_KEY
+  delete processEnv.CLAUDE_MODEL
   delete processEnv[PROFILE_ENV_APPLIED_FLAG]
   delete processEnv[PROFILE_ENV_APPLIED_ID]
 
   // Clear provider-specific API keys
+  delete processEnv.CODEX_API_KEY
   delete processEnv.MINIMAX_API_KEY
   delete processEnv.NVIDIA_API_KEY
   delete processEnv.NVIDIA_NIM
@@ -452,10 +679,20 @@ export function applyActiveProviderProfileFromConfig(
     trimOrUndefined(processEnv[PROFILE_ENV_APPLIED_ID]) === activeProfile.id
 
   if (!options?.force && (hasProviderSelectionFlags(processEnv) || processEnv[PROFILE_ENV_APPLIED_FLAG] === '1')) {
-    // Respect explicit startup provider intent. Auto-heal only when this
-    // exact active profile previously applied the current env.
     if (!isCurrentEnvProfileManaged) {
-      return undefined
+      // Partial manager marker (APPLIED=1 without ID) is treated as "unknown —
+      // respect shell" (see tests). A *wrong* ID means a leftover from another
+      // profile (e.g. after delete/switch): re-sync OPENAI_* from saved config.
+      const staleAppliedId =
+        processEnv[PROFILE_ENV_APPLIED_FLAG] === '1' &&
+        trimOrUndefined(processEnv[PROFILE_ENV_APPLIED_ID]) !== undefined &&
+        trimOrUndefined(processEnv[PROFILE_ENV_APPLIED_ID]) !== activeProfile.id
+      const forceOverrideLegacyGqwen =
+        !isEnvTruthy(processEnv[PROFILE_ENV_APPLIED_FLAG]) &&
+        isLegacyGqwenInjectedOpenAiEnv(processEnv)
+      if (!staleAppliedId && !forceOverrideLegacyGqwen) {
+        return undefined
+      }
     }
 
     if (hasConflictingProviderFlagsForProfile(processEnv, activeProfile)) {
@@ -475,21 +712,47 @@ export function addProviderProfile(
   input: ProviderProfileInput,
   options?: { makeActive?: boolean },
 ): ProviderProfile | null {
-  const profile = toProfile(input)
+  const profileId =
+    typeof input.id === 'string' && input.id.trim() ? input.id.trim() : nextProfileId()
+  const profile = toProfile(input, profileId)
   if (!profile) {
+    console.log(`[opentony] addProviderProfile: failed to create profile from input`, input)
     return null
   }
 
   const makeActive = options?.makeActive ?? true
 
+  console.log(`[opentony] addProviderProfile: adding profile ${profile.name} (${profile.id}), makeActive: ${makeActive}`)
+
   saveGlobalConfig(current => {
     const currentProfiles = getProviderProfiles(current)
+    const existingProfile = currentProfiles.find(p => p.id === profileId)
+    
+    if (existingProfile) {
+      console.log(`[opentony] addProviderProfile: profile ${profileId} already exists, updating instead`)
+      // Update existing profile
+      const nextProfiles = currentProfiles.map(p => 
+        p.id === profileId ? profile : p
+      )
+      const currentActive = trimOrUndefined(current.activeProviderProfileId)
+      const nextActiveId = currentActive
+
+      return {
+        ...current,
+        providerProfiles: nextProfiles,
+        activeProviderProfileId: nextActiveId,
+      }
+    }
+
+    // Add new profile
     const nextProfiles = [...currentProfiles, profile]
     const currentActive = trimOrUndefined(current.activeProviderProfileId)
     const nextActiveId =
       makeActive || !currentActive || !nextProfiles.some(p => p.id === currentActive)
         ? profile.id
         : currentActive
+
+    console.log(`[opentony] addProviderProfile: adding ${currentProfiles.length + 1} profiles, active: ${nextActiveId}`)
 
     return {
       ...current,
@@ -500,11 +763,97 @@ export function addProviderProfile(
 
   const activeProfile = getActiveProviderProfile()
   if (activeProfile?.id === profile.id) {
+    console.log(`[opentony] addProviderProfile: applying active profile to process env`)
     applyProviderProfileToProcessEnv(profile)
     clearActiveOpenAIModelOptionsCache()
   }
 
+  console.log(`[opentony] addProviderProfile: finalizing mirroring to SQLite`)
+  mirrorManagedProviderProfilesToSqlite()
   return profile
+}
+
+export type ImportProviderProfilesResult = {
+  created: ProviderProfile[]
+  updated: ProviderProfile[]
+  imported: ProviderProfile[]
+  activeProfile: ProviderProfile | null
+}
+
+function getProviderProfileIdentity(
+  input: Pick<ProviderProfileInput, 'provider' | 'name' | 'baseUrl' | 'model'>,
+): string {
+  return [
+    input.provider ?? 'openai',
+    trimValue(input.name).toLowerCase(),
+    normalizeBaseUrl(input.baseUrl).toLowerCase(),
+    trimValue(input.model),
+  ].join('::')
+}
+
+function dedupeProviderProfileInputs(
+  inputs: readonly ProviderProfileInput[],
+): ProviderProfileInput[] {
+  const deduped = new Map<string, ProviderProfileInput>()
+
+  for (const input of inputs) {
+    const key = getProviderProfileIdentity(input)
+    if (!key.replace(/:/g, '')) {
+      continue
+    }
+    deduped.set(key, input)
+  }
+
+  return [...deduped.values()]
+}
+
+function findMatchingProviderProfile(
+  input: ProviderProfileInput,
+  profiles: readonly ProviderProfile[],
+): ProviderProfile | undefined {
+  const identity = getProviderProfileIdentity(input)
+  return profiles.find(profile => getProviderProfileIdentity(profile) === identity)
+}
+
+export function importProviderProfiles(
+  inputs: readonly ProviderProfileInput[],
+  options?: { makeLastActive?: boolean },
+): ImportProviderProfilesResult {
+  const dedupedInputs = dedupeProviderProfileInputs(inputs)
+  const created: ProviderProfile[] = []
+  const updated: ProviderProfile[] = []
+  const imported: ProviderProfile[] = []
+
+  for (const input of dedupedInputs) {
+    const existing = findMatchingProviderProfile(input, getProviderProfiles())
+
+    if (existing) {
+      const nextProfile = updateProviderProfile(existing.id, input) ?? existing
+      updated.push(nextProfile)
+      imported.push(nextProfile)
+      continue
+    }
+
+    const createdProfile = addProviderProfile(input, { makeActive: false })
+    if (createdProfile) {
+      created.push(createdProfile)
+      imported.push(createdProfile)
+    }
+  }
+
+  let activeProfile: ProviderProfile | null = null
+  if ((options?.makeLastActive ?? true) && imported.length > 0) {
+    activeProfile =
+      setActiveProviderProfile(imported[imported.length - 1]!.id) ??
+      imported[imported.length - 1]!
+  }
+
+  return {
+    created,
+    updated,
+    imported,
+    activeProfile,
+  }
 }
 
 export function updateProviderProfile(
@@ -566,6 +915,7 @@ export function updateProviderProfile(
     applyProviderProfileToProcessEnv(updatedProfile)
   }
 
+  mirrorManagedProviderProfilesToSqlite()
   return updatedProfile
 }
 
@@ -631,6 +981,7 @@ export function persistActiveProviderProfileModel(
     applyProviderProfileToProcessEnv(resolvedProfile)
   }
 
+  mirrorManagedProviderProfilesToSqlite()
   return resolvedProfile
 }
 
@@ -679,6 +1030,7 @@ export function setActiveProviderProfile(
   }))
 
   applyProviderProfileToProcessEnv(activeProfile)
+  mirrorManagedProviderProfilesToSqlite()
   return activeProfile
 }
 
@@ -690,14 +1042,18 @@ export function deleteProviderProfile(profileId: string): {
   let deletedProfile: ProviderProfile | undefined
   let nextActiveProfile: ProviderProfile | undefined
 
+  console.log(`[opentony] deleteProviderProfile: attempting to delete profile ${profileId}`)
+
   saveGlobalConfig(current => {
     const currentProfiles = getProviderProfiles(current)
     const existing = currentProfiles.find(profile => profile.id === profileId)
 
     if (!existing) {
+      console.log(`[opentony] deleteProviderProfile: profile ${profileId} not found in current config`)
       return current
     }
 
+    console.log(`[opentony] deleteProviderProfile: found profile to delete: ${existing.name} (${existing.id})`)
     removed = true
     deletedProfile = existing
 
@@ -712,12 +1068,15 @@ export function deleteProviderProfile(profileId: string): {
     if (nextActiveId) {
       nextActiveProfile =
         nextProfiles.find(profile => profile.id === nextActiveId) ?? nextProfiles[0]
+      console.log(`[opentony] deleteProviderProfile: next active profile will be: ${nextActiveProfile?.name} (${nextActiveProfile?.id})`)
     }
 
     const cacheByProfile = {
       ...(current.openaiAdditionalModelOptionsCacheByProfile ?? {}),
     }
     delete cacheByProfile[profileId]
+
+    console.log(`[opentony] deleteProviderProfile: removing from ${currentProfiles.length} profiles, leaving ${nextProfiles.length} profiles`)
 
     return {
       ...current,
@@ -734,16 +1093,38 @@ export function deleteProviderProfile(profileId: string): {
   })
 
   if (nextActiveProfile) {
+    console.log(`[opentony] deleteProviderProfile: applying next active profile to process env`)
     applyProviderProfileToProcessEnv(nextActiveProfile)
-  } else if (
-    deletedProfile &&
-    isProcessEnvAlignedWithProfile(process.env, deletedProfile, {
-      includeApiKey: false,
-    })
-  ) {
-    clearProviderProfileEnvFromProcessEnv()
+  } else {
+    console.log(`[opentony] deleteProviderProfile: no next active profile, checking if we need to clear env`)
+    const noProfilesLeft = !hasProviderProfiles()
+    const managerLed = isEnvTruthy(process.env[PROFILE_ENV_APPLIED_FLAG])
+    const alignedWithDeleted =
+      !!deletedProfile &&
+      isProcessEnvAlignedWithProfile(process.env, deletedProfile, {
+        includeApiKey: false,
+      })
+    const keepExplicitShellOpenAi =
+      isExplicitShellOpenAiWithoutManagerMarkers(process.env)
+    const shouldClearLegacyGqwenOpenAi =
+      noProfilesLeft && isLegacyGqwenInjectedOpenAiEnv(process.env)
+
+    if (
+      shouldClearLegacyGqwenOpenAi ||
+      noProfilesLeft &&
+      managerLed &&
+      !keepExplicitShellOpenAi
+    ) {
+      console.log(`[opentony] deleteProviderProfile: clearing provider profile env from process`)
+      clearProviderProfileEnvFromProcessEnv()
+    } else if (alignedWithDeleted) {
+      console.log(`[opentony] deleteProviderProfile: clearing aligned provider profile env from process`)
+      clearProviderProfileEnvFromProcessEnv()
+    }
   }
 
+  console.log(`[opentony] deleteProviderProfile: finalizing mirroring to SQLite`)
+  mirrorManagedProviderProfilesToSqlite()
   return {
     removed,
     activeProfileId: nextActiveProfile?.id,

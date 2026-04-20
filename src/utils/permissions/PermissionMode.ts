@@ -3,12 +3,13 @@ import z from 'zod/v4'
 import { PAUSE_ICON } from '../../constants/figures.js'
 // Types extracted to src/types/permissions.ts to break import cycles
 import {
-  EXTERNAL_PERMISSION_MODES,
-  type ExternalPermissionMode,
   PERMISSION_MODES,
   type PermissionMode,
-} from '../../types/permissions.js'
-import { lazySchema } from '../lazySchema.js'
+  EXTERNAL_PERMISSION_MODES,
+  type ExternalPermissionMode,
+} from '../../types/permissions.js';
+import { lazySchema } from '../lazySchema.js';
+import { t } from '../../i18n/index.js';
 
 // Re-export for backwards compatibility
 export {
@@ -39,56 +40,52 @@ type PermissionModeConfig = {
   external: ExternalPermissionMode
 }
 
-const PERMISSION_MODE_CONFIG: Partial<
-  Record<PermissionMode, PermissionModeConfig>
-> = {
+const PERMISSION_MODE_CONFIG: Partial<Record<PermissionMode, PermissionModeConfig>> = {
   default: {
-    title: 'Default',
-    shortTitle: 'Default',
-    symbol: '',
-    color: 'text',
-    external: 'default',
+    title: t('permissions.modes.default'),
+    shortTitle: t('permissions.modes.default'),
+    symbol: "",
+    color: "text",
+    external: "default"
   },
   plan: {
-    title: 'Plan Mode',
-    shortTitle: 'Plan',
+    title: t('permissions.modes.plan'),
+    shortTitle: t('permissions.modes.planShort'),
     symbol: PAUSE_ICON,
-    color: 'planMode',
-    external: 'plan',
+    color: "planMode",
+    external: "plan"
   },
   acceptEdits: {
-    title: 'Accept edits',
-    shortTitle: 'Accept',
-    symbol: '⏵⏵',
-    color: 'autoAccept',
-    external: 'acceptEdits',
+    title: t('permissions.modes.acceptEdits'),
+    shortTitle: t('permissions.modes.acceptEditsShort'),
+    symbol: "⏵⏵",
+    color: "autoAccept",
+    external: "acceptEdits"
   },
   bypassPermissions: {
-    title: 'Bypass Permissions',
-    shortTitle: 'Bypass',
-    symbol: '⏵⏵',
-    color: 'error',
-    external: 'bypassPermissions',
+    title: t('permissions.modes.bypassPermissions'),
+    shortTitle: t('permissions.modes.bypassPermissionsShort'),
+    symbol: "⏵⏵",
+    color: "error",
+    external: "bypassPermissions"
   },
   dontAsk: {
-    title: "Don't Ask",
-    shortTitle: 'DontAsk',
-    symbol: '⏵⏵',
-    color: 'error',
-    external: 'dontAsk',
+    title: t('permissions.modes.dontAsk'),
+    shortTitle: t('permissions.modes.dontAskShort'),
+    symbol: "⏵⏵",
+    color: "error",
+    external: "dontAsk"
   },
-  ...(feature('TRANSCRIPT_CLASSIFIER')
-    ? {
-        auto: {
-          title: 'Auto mode',
-          shortTitle: 'Auto',
-          symbol: '⏵⏵',
-          color: 'warning' as ModeColorKey,
-          external: 'default' as ExternalPermissionMode,
-        },
-      }
-    : {}),
-}
+  ...(feature("TRANSCRIPT_CLASSIFIER") ? {
+    auto: {
+      title: t('permissions.modes.auto'),
+      shortTitle: t('permissions.modes.autoShort'),
+      symbol: "⏵⏵",
+      color: "warning" as ModeColorKey,
+      external: "default" as ExternalPermissionMode
+    }
+  } : {})
+};
 
 /**
  * Type guard to check if a PermissionMode is an ExternalPermissionMode.

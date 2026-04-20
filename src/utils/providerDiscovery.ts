@@ -20,10 +20,72 @@ function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '')
 }
 
+/** True when OPENAI_BASE_URL points at Ollama's HTTP API (local or ollama.com). */
+function openAiBaseUrlLooksLikeOllamaNativeDeployment(url: string): boolean {
+  try {
+    const u = new URL(url)
+    const host = u.hostname.toLowerCase()
+    if (host === 'ollama.com' || host.endsWith('.ollama.com')) return true
+    if (u.port === '11434') return true
+    return false
+  } catch {
+    return false
+  }
+}
+
+/** Ollama Cloud / managed hosts at ollama.com (native API root, not /v1). */
+export function isOllamaCloudApiOrigin(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase()
+    return host === 'ollama.com' || host.endsWith('.ollama.com')
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Bearer token for Ollama Cloud (https://ollama.com). Prefer OLLAMA_API_KEY;
+ * when OPENAI_BASE_URL is ollama.com, OPENAI_API_KEY is accepted as the same secret.
+ */
+export function resolveOllamaCloudBearerToken(
+  explicitKey?: string | null,
+): string | undefined {
+  const fromArg = explicitKey?.trim()
+  const openaiBase = process.env.OPENAI_BASE_URL
+  const fromOpenAiKey =
+    openaiBase &&
+    isOllamaCloudApiOrigin(openaiBase) &&
+    process.env.OPENAI_API_KEY?.trim()
+      ? process.env.OPENAI_API_KEY.trim()
+      : undefined
+  const token =
+    fromArg ||
+    process.env.OLLAMA_API_KEY?.trim() ||
+    fromOpenAiKey ||
+    undefined
+  return token && token.length > 0 ? token : undefined
+}
+
+function ollamaNativeRequestHeaders(
+  apiRoot: string,
+  explicitApiKey?: string | null,
+): Record<string, string> | undefined {
+  if (!isOllamaCloudApiOrigin(apiRoot)) return undefined
+  const token = resolveOllamaCloudBearerToken(explicitApiKey ?? null)
+  if (!token) return undefined
+  return { Authorization: `Bearer ${token}` }
+}
+
 export function getOllamaApiBaseUrl(baseUrl?: string): string {
-  const parsed = new URL(
-    baseUrl || process.env.OLLAMA_BASE_URL || DEFAULT_OLLAMA_BASE_URL,
-  )
+  const resolvedRaw =
+    baseUrl ||
+    process.env.OLLAMA_BASE_URL ||
+    (process.env.OPENAI_BASE_URL &&
+    openAiBaseUrlLooksLikeOllamaNativeDeployment(process.env.OPENAI_BASE_URL)
+      ? process.env.OPENAI_BASE_URL
+      : undefined) ||
+    DEFAULT_OLLAMA_BASE_URL
+  const parsed = new URL(resolvedRaw)
   const pathname = trimTrailingSlash(parsed.pathname)
   parsed.pathname = pathname.endsWith('/v1')
     ? pathname.slice(0, -3) || '/'
@@ -75,6 +137,9 @@ export function getLocalOpenAICompatibleProviderLabel(baseUrl?: string): string 
     ) {
       return 'LM Studio'
     }
+    if (hostname === 'ollama.com' || hostname.endsWith('.ollama.com')) {
+      return 'Ollama Cloud'
+    }
     if (host.endsWith(':11434') || haystack.includes('ollama')) {
       return 'Ollama'
     }
@@ -120,12 +185,18 @@ export function getLocalOpenAICompatibleProviderLabel(baseUrl?: string): string 
   return 'Local OpenAI-compatible'
 }
 
-export async function hasLocalOllama(baseUrl?: string): Promise<boolean> {
+export async function hasLocalOllama(
+  baseUrl?: string,
+  apiKey?: string | null,
+): Promise<boolean> {
+  const apiRoot = getOllamaApiBaseUrl(baseUrl)
+  const headers = ollamaNativeRequestHeaders(apiRoot, apiKey)
   const { signal, clear } = withTimeoutSignal(1200)
   try {
-    const response = await fetch(`${getOllamaApiBaseUrl(baseUrl)}/api/tags`, {
+    const response = await fetch(`${apiRoot}/api/tags`, {
       method: 'GET',
       signal,
+      headers: headers ?? {},
     })
     return response.ok
   } catch {
@@ -137,12 +208,16 @@ export async function hasLocalOllama(baseUrl?: string): Promise<boolean> {
 
 export async function listOllamaModels(
   baseUrl?: string,
+  apiKey?: string | null,
 ): Promise<OllamaModelDescriptor[]> {
+  const apiRoot = getOllamaApiBaseUrl(baseUrl)
+  const headers = ollamaNativeRequestHeaders(apiRoot, apiKey)
   const { signal, clear } = withTimeoutSignal(5000)
   try {
-    const response = await fetch(`${getOllamaApiBaseUrl(baseUrl)}/api/tags`, {
+    const response = await fetch(`${apiRoot}/api/tags`, {
       method: 'GET',
       signal,
+      headers: headers ?? {},
     })
     if (!response.ok) {
       return []
@@ -267,10 +342,13 @@ export async function benchmarkOllamaModel(
   const start = Date.now()
   const { signal, clear } = withTimeoutSignal(20000)
   try {
-    const response = await fetch(`${getOllamaApiBaseUrl(baseUrl)}/api/chat`, {
+    const apiRoot = getOllamaApiBaseUrl(baseUrl)
+    const extra = ollamaNativeRequestHeaders(apiRoot, undefined)
+    const response = await fetch(`${apiRoot}/api/chat`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...extra,
       },
       signal,
       body: JSON.stringify({

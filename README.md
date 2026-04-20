@@ -1,25 +1,22 @@
-# OpenClaude
+# OpenTony
 
-OpenClaude is an open-source coding-agent CLI for cloud and local model providers.
+OpenTony is an open-source coding-agent CLI for cloud and local model providers.
 
 Use OpenAI-compatible APIs, Gemini, GitHub Models, Codex OAuth, Codex, Ollama, Atomic Chat, and other supported backends while keeping one terminal-first workflow: prompts, tools, agents, MCP, slash commands, and streaming output.
 
-[![PR Checks](https://github.com/Gitlawb/openclaude/actions/workflows/pr-checks.yml/badge.svg?branch=main)](https://github.com/Gitlawb/openclaude/actions/workflows/pr-checks.yml)
-[![Release](https://img.shields.io/github/v/tag/Gitlawb/openclaude?label=release&color=0ea5e9)](https://github.com/Gitlawb/openclaude/tags)
-[![Discussions](https://img.shields.io/badge/discussions-open-7c3aed)](https://github.com/Gitlawb/openclaude/discussions)
+[![PR Checks](https://github.com/Gitlawb/opentony/actions/workflows/pr-checks.yml/badge.svg?branch=main)](https://github.com/Gitlawb/opentony/actions/workflows/pr-checks.yml)
+[![Release](https://img.shields.io/github/v/tag/Gitlawb/opentony?label=release&color=0ea5e9)](https://github.com/Gitlawb/opentony/tags)
+[![Discussions](https://img.shields.io/badge/discussions-open-7c3aed)](https://github.com/Gitlawb/opentony/discussions)
 [![Security Policy](https://img.shields.io/badge/security-policy-0f766e)](SECURITY.md)
 [![License](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE)
-
-OpenClaude is also mirrored to GitLawb:
-[gitlawb.com/node/repos/z6MkqDnb/openclaude](https://gitlawb.com/node/repos/z6MkqDnb/openclaude)
 
 [Quick Start](#quick-start) | [Setup Guides](#setup-guides) | [Providers](#supported-providers) | [Source Build](#source-build-and-local-development) | [VS Code Extension](#vs-code-extension) | [Community](#community)
 
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/chart?repos=gitlawb/openclaude&type=date&legend=top-left)](https://www.star-history.com/?repos=gitlawb%2Fopenclaude&type=date&legend=top-left)
+[![Star History Chart](https://api.star-history.com/chart?repos=gitlawb/opentony&type=date&legend=top-left)](https://www.star-history.com/?repos=gitlawb%2Fopentony&type=date&legend=top-left)
 
-## Why OpenClaude
+## Why OpenTony
 
 - Use one CLI across cloud APIs and local model backends
 - Save provider profiles inside the app with `/provider`
@@ -32,42 +29,58 @@ OpenClaude is also mirrored to GitLawb:
 ### Install
 
 ```bash
-npm install -g @gitlawb/openclaude
+npm install -g .
 ```
 
-If the install later reports `ripgrep not found`, install ripgrep system-wide and confirm `rg --version` works in the same terminal before starting OpenClaude.
+If the install later reports `ripgrep not found`, install ripgrep system-wide and confirm `rg --version` works in the same terminal before starting OpenTony.
 
 ### Start
 
 ```bash
-openclaude
+opentony
 ```
 
-Inside OpenClaude:
+Inside OpenTony:
 
 - run `/provider` for guided provider setup and saved profiles
 - run `/onboard-github` for GitHub Models onboarding
+
+### Web Interface
+
+OpenTony includes a web-based interface that runs locally in your browser:
+
+```bash
+npm run web
+```
+
+This starts a web server at `http://localhost:3000` where you can interact with OpenTony through a modern chat interface. The web interface uses the same underlying functionality as the CLI but provides a more accessible way to work with the AI assistant.
+
+Features:
+- Real-time chat interface
+- Start and restart OpenTony sessions
+- View conversation history
+- Access to all OpenTony tools and capabilities
 
 ### Fastest OpenAI setup
 
 macOS / Linux:
 
 ```bash
-export CLAUDE_CODE_USE_OPENAI=1
+export TONY_USE_OPENAI=1
 export OPENAI_API_KEY=sk-your-key-here
 export OPENAI_MODEL=gpt-4o
 
-openclaude
+opentony
 ```
 
 Windows PowerShell:
 
 ```powershell
-$env:CLAUDE_CODE_USE_OPENAI="1"
+$env:TONY_USE_OPENAI="1"
 $env:OPENAI_API_KEY="sk-your-key-here"
 $env:OPENAI_MODEL="gpt-4o"
 
-openclaude
+opentony
 ```
 
 ### Fastest local Ollama setup
@@ -75,21 +88,21 @@ openclaude
 macOS / Linux:
 
 ```bash
-export CLAUDE_CODE_USE_OPENAI=1
+export TONY_USE_OPENAI=1
 export OPENAI_BASE_URL=http://localhost:11434/v1
 export OPENAI_MODEL=qwen2.5-coder:7b
 
-openclaude
+opentony
 ```
 
 Windows PowerShell:
 
 ```powershell
-$env:CLAUDE_CODE_USE_OPENAI="1"
+$env:TONY_USE_OPENAI="1"
 $env:OPENAI_BASE_URL="http://localhost:11434/v1"
 $env:OPENAI_MODEL="qwen2.5-coder:7b"
 
-openclaude
+opentony
 ```
 
 ### Using Ollama's launch command
@@ -97,7 +110,7 @@ openclaude
 If you have [Ollama](https://ollama.com) installed, you can skip the env var setup entirely:
 
 ```bash
-ollama launch openclaude --model qwen2.5-coder:7b
+ollama launch opentony --model qwen2.5-coder:7b
 ```
 
 This automatically sets `ANTHROPIC_BASE_URL`, model routing, and auth so all API traffic goes through your local Ollama instance. Works with any model you have pulled — local or cloud.
@@ -113,17 +126,19 @@ Beginner-friendly guides:
 Advanced and source-build guides:
 
 - [Advanced Setup](docs/advanced-setup.md)
-- [Android Install](ANDROID_INSTALL.md)
+- [Android install](docs/android-install.md)
+- [Local agent playbook](docs/playbook.md)
 
 ## Supported Providers
 
 | Provider | Setup Path | Notes |
 | --- | --- | --- |
 | OpenAI-compatible | `/provider` or env vars | Works with OpenAI, OpenRouter, DeepSeek, Groq, Mistral, LM Studio, and other compatible `/v1` servers |
+| OctoAI Hub | `/provider` or `/setup` | Import models automatically with a HUB API key; profiles point to `https://octoai.lol/v1` |
 | Gemini | `/provider` or env vars | Supports API key, access token, or local ADC workflow on current `main` |
 | GitHub Models | `/onboard-github` | Interactive onboarding with saved credentials |
 | Codex OAuth | `/provider` | Opens ChatGPT sign-in in your browser and stores Codex credentials securely |
-| Codex | `/provider` | Uses existing Codex CLI auth, OpenClaude secure storage, or env credentials |
+| Codex | `/provider` | Uses existing Codex CLI auth, OpenTony secure storage, or env credentials |
 | Ollama | `/provider`, env vars, or `ollama launch` | Local inference with no API key |
 | Atomic Chat | advanced setup | Local Apple Silicon backend |
 | Bedrock / Vertex / Foundry | env vars | Additional provider integrations for supported environments |
@@ -134,23 +149,23 @@ Advanced and source-build guides:
 - **Streaming responses**: Real-time token output and tool progress
 - **Tool calling**: Multi-step tool loops with model calls, tool execution, and follow-up responses
 - **Images**: URL and base64 image inputs for providers that support vision
-- **Provider profiles**: Guided setup plus saved `.openclaude-profile.json` support
+- **Provider profiles**: Guided setup plus saved `.opentony-profile.json` support
 - **Local and remote model backends**: Cloud APIs, local servers, and Apple Silicon local inference
 
 ## Provider Notes
 
-OpenClaude supports multiple providers, but behavior is not identical across all of them.
+OpenTony supports multiple providers, but behavior is not identical across all of them.
 
-- Anthropic-specific features may not exist on other providers
+- Vendor-specific features may not exist on other providers
 - Tool quality depends heavily on the selected model
 - Smaller local models can struggle with long multi-step tool flows
-- Some providers impose lower output caps than the CLI defaults, and OpenClaude adapts where possible
+- Some providers impose lower output caps than the CLI defaults, and OpenTony adapts where possible
 
 For best results, use models with strong tool/function calling support.
 
 ## Agent Routing
 
-OpenClaude can route different agents to different models through settings-based routing. This is useful for cost optimization or splitting work by model strength.
+OpenTony can route different agents to different models through settings-based routing. This is useful for cost optimization or splitting work by model strength.
 
 Add to `~/.claude/settings.json`:
 
@@ -182,11 +197,11 @@ When no routing match is found, the global provider remains the fallback.
 
 ## Web Search and Fetch
 
-By default, `WebSearch` works on non-Anthropic models using DuckDuckGo. This gives GPT-4o, DeepSeek, Gemini, Ollama, and other OpenAI-compatible providers a free web search path out of the box.
+By default, `WebSearch` works on non-Tony-native models using DuckDuckGo. This gives GPT-4o, DeepSeek, Gemini, Ollama, and other OpenAI-compatible providers a free web search path out of the box.
 
 > **Note:** DuckDuckGo fallback works by scraping search results and may be rate-limited, blocked, or subject to DuckDuckGo's Terms of Service. If you want a more reliable supported option, configure Firecrawl.
 
-For Anthropic-native backends and Codex responses, OpenClaude keeps the native provider web search behavior.
+For Tony-native backends and Codex responses, OpenTony keeps the native provider web search behavior.
 
 `WebFetch` works, but its basic HTTP plus HTML-to-markdown path can still fail on JavaScript-rendered sites or sites that block plain HTTP requests.
 
@@ -198,7 +213,7 @@ export FIRECRAWL_API_KEY=your-key-here
 
 With Firecrawl enabled:
 
-- `WebSearch` can use Firecrawl's search API while DuckDuckGo remains the default free path for non-Claude models
+- `WebSearch` can use Firecrawl's search API while DuckDuckGo remains the default free path for non-Tony-native models
 - `WebFetch` uses Firecrawl's scrape endpoint instead of raw HTTP, handling JS-rendered pages correctly
 
 Free tier at [firecrawl.dev](https://firecrawl.dev) includes 500 credits. The key is optional.
@@ -207,7 +222,7 @@ Free tier at [firecrawl.dev](https://firecrawl.dev) includes 500 credits. The ke
 
 ## Headless gRPC Server
 
-OpenClaude can be run as a headless gRPC service, allowing you to integrate its agentic capabilities (tools, bash, file editing) into other applications, CI/CD pipelines, or custom user interfaces. The server uses bidirectional streaming to send real-time text chunks, tool calls, and request permissions for sensitive commands.
+OpenTony can be run as a headless gRPC service, allowing you to integrate its agentic capabilities (tools, bash, file editing) into other applications, CI/CD pipelines, or custom user interfaces. The server uses bidirectional streaming to send real-time text chunks, tool calls, and request permissions for sensitive commands.
 
 ### 1. Start the gRPC Server
 
@@ -234,7 +249,7 @@ In a separate terminal, run:
 npm run dev:grpc:cli
 ```
 
-*Note: The gRPC definitions are located in `src/proto/openclaude.proto`. You can use this file to generate clients in Python, Go, Rust, or any other language.*
+*Note: The gRPC definitions are located in `src/proto/`. You can use the `.proto` definition there to generate clients in Python, Go, Rust, or any other language.*
 
 ---
 
@@ -244,6 +259,19 @@ npm run dev:grpc:cli
 bun install
 bun run build
 node dist/cli.mjs
+ 
+## SQLite Storage Migration
+
+OpenTony pode usar o SQLite como backend primário de armazenamento seguro (credenciais, tokens, perfis, etc.) com um fallback de JSON plaintext. A migração a partir do plaintext ocorre automaticamente quando a variável de ambiente OPENTONY_USE_SQLITE=true está definida.
+
+- Ativação
+- Defina OPENTONY_USE_SQLITE=true (ou 1) para habilitar o SQLite como backend de armazenamento primário. Não definir ou definir como false mantém o backend atual.
+- Comportamento de migração
+- Na primeira inicialização com SQLite habilitado, se o plaintext storage contiver dados, estes são migrados para o SQLite sob uma única chave (data). O plaintext storage é limpo após a migração.
+- Verificação e rollback
+- Para verificar, inicie o OpenTony com a flag ativada e confirme que as leituras vêm do SQLite. Para reverter, desative a flag e reinicie; o armazenamento SQLite pode ser limpo manualmente se necessário.
+- Logs
+- Você pode ativar logs de migração detalhados definindo OPENTONY_SQLITE_MIGRATION_LOG=true.
 ```
 
 Helpful commands:
@@ -259,7 +287,7 @@ Helpful commands:
 
 ## Testing And Coverage
 
-OpenClaude uses Bun's built-in test runner for unit tests.
+OpenTony uses Bun's built-in test runner for unit tests.
 
 Run the full unit suite:
 
@@ -298,20 +326,20 @@ Recommended contributor validation before opening a PR:
 - `bun run test:coverage` for broader unit coverage when your change affects shared runtime or provider logic
 - focused `bun test ...` runs for the files and flows you changed
 
-Coverage output is written to `coverage/lcov.info`, and OpenClaude also generates a git-activity-style heatmap at `coverage/index.html`.
+Coverage output is written to `coverage/lcov.info`, and OpenTony also generates a git-activity-style heatmap at `coverage/index.html`.
 ## Repository Structure
 
 - `src/` - core CLI/runtime
 - `scripts/` - build, verification, and maintenance scripts
 - `docs/` - setup, contributor, and project documentation
 - `python/` - standalone Python helpers and their tests
-- `vscode-extension/openclaude-vscode/` - VS Code extension
+- `vscode-extension/` - VS Code extension sources
 - `.github/` - repo automation, templates, and CI configuration
 - `bin/` - CLI launcher entrypoints
 
 ## VS Code Extension
 
-The repo includes a VS Code extension in [`vscode-extension/openclaude-vscode`](vscode-extension/openclaude-vscode) for OpenClaude launch integration, provider-aware control-center UI, and theme support.
+The repo includes a VS Code extension under `vscode-extension/` for OpenTony launch integration, provider-aware control-center UI, and theme support.
 
 ## Security
 
@@ -319,8 +347,8 @@ If you believe you found a security issue, see [SECURITY.md](SECURITY.md).
 
 ## Community
 
-- Use [GitHub Discussions](https://github.com/Gitlawb/openclaude/discussions) for Q&A, ideas, and community conversation
-- Use [GitHub Issues](https://github.com/Gitlawb/openclaude/issues) for confirmed bugs and actionable feature work
+- Use [GitHub Discussions](https://github.com/Gitlawb/opentony/discussions) for Q&A, ideas, and community conversation
+- Use [GitHub Issues](https://github.com/Gitlawb/opentony/issues) for confirmed bugs and actionable feature work
 
 ## Contributing
 
@@ -335,9 +363,9 @@ For larger changes, open an issue first so the scope is clear before implementat
 
 ## Disclaimer
 
-OpenClaude is an independent community project and is not affiliated with, endorsed by, or sponsored by Anthropic.
+OpenTony is an independent community project and is not affiliated with, endorsed by, or sponsored by any model vendor.
 
-OpenClaude originated from the Claude Code codebase and has since been substantially modified to support multiple providers and open use. "Claude" and "Claude Code" are trademarks of Anthropic PBC. See [LICENSE](LICENSE) for details.
+OpenTony originated as a multi-provider coding CLI and has been substantially modified to support open use and vendor-neutral workflows. See [LICENSE](LICENSE) for details.
 
 ## License
 

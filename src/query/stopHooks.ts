@@ -50,6 +50,7 @@ const jobClassifierModule = feature('TEMPLATES')
 
 import type { QuerySource } from '../constants/querySource.js'
 import { executeAutoDream } from '../services/autoDream/autoDream.js'
+import { runLearningPipeline } from '../services/learning/LearningPipeline.js'
 import { executePromptSuggestion } from '../services/PromptSuggestion/promptSuggestion.js'
 import { isBareMode, isEnvDefinedFalsy } from '../utils/envUtils.js'
 import {
@@ -153,6 +154,16 @@ export async function* handleStopHooks(
     }
     if (!toolUseContext.agentId) {
       void executeAutoDream(stopHookContext, toolUseContext.appendSystemMessage)
+    }
+    if (!toolUseContext.agentId) {
+      // Persist concise "what worked" traces for project + global learning stores.
+      void Promise.resolve().then(() =>
+        runLearningPipeline({
+          querySource,
+          messages: stopHookContext.messages,
+          toolUseContext,
+        }),
+      )
     }
   }
 

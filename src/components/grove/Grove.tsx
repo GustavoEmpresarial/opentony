@@ -2,6 +2,7 @@ import { c as _c } from "react-compiler-runtime";
 import React, { useEffect, useState } from 'react';
 import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS, logEvent } from 'src/services/analytics/index.js';
 import { Box, Link, Text, useInput } from '../../ink.js';
+import { t, tf } from '../../i18n/index.js';
 import { type AccountSettings, calculateShouldShowGrove, type GroveConfig, getGroveNoticeConfig, getGroveSettings, markGroveNoticeViewed, updateGroveSettings } from '../../services/api/grove.js';
 import { Select } from '../CustomSelect/index.js';
 import { Byline } from '../design-system/Byline.js';
@@ -28,14 +29,14 @@ function GracePeriodContentBody() {
   const $ = _c(9);
   let t0;
   if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-    t0 = <Text>An update to our Consumer Terms and Privacy Policy will take effect on{" "}<Text bold={true}>October 8, 2025</Text>. You can accept the updated terms today.</Text>;
+    t0 = <Text>{tf('grove.gracePeriodBody', { date: <Text bold={true}>October 8, 2025</Text> })}</Text>;
     $[0] = t0;
   } else {
     t0 = $[0];
   }
   let t1;
   if ($[1] === Symbol.for("react.memo_cache_sentinel")) {
-    t1 = <Text>What's changing?</Text>;
+    t1 = <Text>{t('grove.newTermsBodyTitle')}</Text>;
     $[1] = t1;
   } else {
     t1 = $[1];
@@ -44,7 +45,7 @@ function GracePeriodContentBody() {
   let t3;
   if ($[2] === Symbol.for("react.memo_cache_sentinel")) {
     t2 = <Text>· </Text>;
-    t3 = <Text bold={true}>You can help improve Claude </Text>;
+    t3 = <Text bold={true}>{t('grove.helpImproveClaudeTitle')} </Text>;
     $[2] = t2;
     $[3] = t3;
   } else {
@@ -53,14 +54,14 @@ function GracePeriodContentBody() {
   }
   let t4;
   if ($[4] === Symbol.for("react.memo_cache_sentinel")) {
-    t4 = <Box paddingLeft={1}><Text>{t2}{t3}<Text>— Allow the use of your chats and coding sessions to train and improve Anthropic AI models. Change anytime in your Privacy Settings (<Link url="https://claude.ai/settings/data-privacy-controls" />).</Text></Text></Box>;
+    t4 = <Box paddingLeft={1}><Text>{t2}{t3}<Text>— {tf('grove.helpImproveClaudeDesc', { url: <Link url="https://claude.ai/settings/data-privacy-controls" /> })}</Text></Text></Box>;
     $[4] = t4;
   } else {
     t4 = $[4];
   }
   let t5;
   if ($[5] === Symbol.for("react.memo_cache_sentinel")) {
-    t5 = <Box flexDirection="column">{t1}{t4}<Box paddingLeft={1}><Text><Text>· </Text><Text bold={true}>Updates to data retention </Text><Text>— To help us improve our AI models and safety protections, we're extending data retention to 5 years.</Text></Text></Box></Box>;
+    t5 = <Box flexDirection="column">{t1}{t4}<Box paddingLeft={1}><Text><Text>· </Text><Text bold={true}>{t('grove.dataRetentionTitle')} </Text><Text>— {t('grove.dataRetentionDesc')}</Text></Text></Box></Box>;
     $[5] = t5;
   } else {
     t5 = $[5];
@@ -81,7 +82,7 @@ function GracePeriodContentBody() {
   }
   let t8;
   if ($[8] === Symbol.for("react.memo_cache_sentinel")) {
-    t8 = <>{t0}{t5}<Text>Learn more ({t6}) or read the updated Consumer Terms ({t7}) and Privacy Policy (<Link url="https://anthropic.com/legal/privacy" />)</Text></>;
+    t8 = <>{t0}{t5}<Text>{tf('grove.learnMore', { url: t6, url2: t7, url3: <Link url="https://anthropic.com/legal/privacy" /> })}</Text></>;
     $[8] = t8;
   } else {
     t8 = $[8];
@@ -92,28 +93,28 @@ function PostGracePeriodContentBody() {
   const $ = _c(7);
   let t0;
   if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-    t0 = <Text>We've updated our Consumer Terms and Privacy Policy.</Text>;
+    t0 = <Text>{t('grove.postGracePeriodBody')}</Text>;
     $[0] = t0;
   } else {
     t0 = $[0];
   }
   let t1;
   if ($[1] === Symbol.for("react.memo_cache_sentinel")) {
-    t1 = <Text>What's changing?</Text>;
+    t1 = <Text>{t('grove.newTermsBodyTitle')}</Text>;
     $[1] = t1;
   } else {
     t1 = $[1];
   }
   let t2;
   if ($[2] === Symbol.for("react.memo_cache_sentinel")) {
-    t2 = <Box flexDirection="column"><Text bold={true}>Help improve Claude</Text><Text>Allow the use of your chats and coding sessions to train and improve Anthropic AI models. You can change this anytime in Privacy Settings</Text><Link url="https://claude.ai/settings/data-privacy-controls" /></Box>;
+    t2 = <Box flexDirection="column"><Text bold={true}>{t('grove.helpImproveClaudeTitle')}</Text><Text>{t('grove.postGraceHelpImproveDesc')}</Text><Link url="https://claude.ai/settings/data-privacy-controls" /></Box>;
     $[2] = t2;
   } else {
     t2 = $[2];
   }
   let t3;
   if ($[3] === Symbol.for("react.memo_cache_sentinel")) {
-    t3 = <Box flexDirection="column" gap={1}>{t1}{t2}<Box flexDirection="column"><Text bold={true}>How this affects data retention</Text><Text>Turning ON the improve Claude setting extends data retention from 30 days to 5 years. Turning it OFF keeps the default 30-day data retention. Delete data anytime.</Text></Box></Box>;
+    t3 = <Box flexDirection="column" gap={1}>{t1}{t2}<Box flexDirection="column"><Text bold={true}>{t('grove.postGraceDataRetentionTitle')}</Text><Text>{t('grove.postGraceDataRetentionDesc')}</Text></Box></Box>;
     $[3] = t3;
   } else {
     t3 = $[3];
@@ -134,7 +135,7 @@ function PostGracePeriodContentBody() {
   }
   let t6;
   if ($[6] === Symbol.for("react.memo_cache_sentinel")) {
-    t6 = <>{t0}{t3}<Text>Learn more ({t4}) or read the updated Consumer Terms ({t5}) and Privacy Policy (<Link url="https://anthropic.com/legal/privacy" />)</Text></>;
+    t6 = <>{t0}{t3}<Text>{tf('grove.learnMore', { url: t4, url2: t5, url3: <Link url="https://anthropic.com/legal/privacy" /> })}</Text></>;
     $[6] = t6;
   } else {
     t6 = $[6];
@@ -235,13 +236,13 @@ export function GroveDialog(t0) {
   let t4;
   if ($[8] !== groveConfig?.domain_excluded) {
     t4 = groveConfig?.domain_excluded ? [{
-      label: "Accept terms \xB7 Help improve Claude: OFF (for emails with your domain)",
+      label: t('grove.acceptOptOutDomain'),
       value: "accept_opt_out"
     }] : [{
-      label: "Accept terms \xB7 Help improve Claude: ON",
+      label: t('grove.acceptOptIn'),
       value: "accept_opt_in"
     }, {
-      label: "Accept terms \xB7 Help improve Claude: OFF",
+      label: t('grove.acceptOptOut'),
       value: "accept_opt_out"
     }];
     $[8] = groveConfig?.domain_excluded;
@@ -291,7 +292,7 @@ export function GroveDialog(t0) {
   }
   let t9;
   if ($[18] === Symbol.for("react.memo_cache_sentinel")) {
-    t9 = <Box flexDirection="column"><Text bold={true}>Please select how you'd like to continue</Text><Text>Your choice takes effect immediately upon confirmation.</Text></Box>;
+    t9 = <Box flexDirection="column"><Text bold={true}>{t('grove.selectToContinue')}</Text><Text>{t('grove.choiceEffect')}</Text></Box>;
     $[18] = t9;
   } else {
     t9 = $[18];
@@ -299,7 +300,7 @@ export function GroveDialog(t0) {
   let t10;
   if ($[19] !== groveConfig?.notice_is_grace_period) {
     t10 = groveConfig?.notice_is_grace_period ? [{
-      label: "Not now",
+      label: t('grove.notNow'),
       value: "defer"
     }] : [];
     $[19] = groveConfig?.notice_is_grace_period;
@@ -336,7 +337,7 @@ export function GroveDialog(t0) {
   }
   let t14;
   if ($[30] !== handleCancel || $[31] !== t13 || $[32] !== t8) {
-    t14 = <Dialog title="Updates to Consumer Terms and Policies" color="professionalBlue" onCancel={handleCancel} inputGuide={_temp}>{t8}{t13}</Dialog>;
+    t14 = <Dialog title={t('grove.termsDialogTitle')} color="professionalBlue" onCancel={handleCancel} inputGuide={_temp}>{t8}{t13}</Dialog>;
     $[30] = handleCancel;
     $[31] = t13;
     $[32] = t8;
@@ -347,7 +348,7 @@ export function GroveDialog(t0) {
   return t14;
 }
 function _temp(exitState) {
-  return exitState.pending ? <Text>Press {exitState.keyName} again to exit</Text> : <Byline><KeyboardShortcutHint shortcut="Enter" action="confirm" /><KeyboardShortcutHint shortcut="Esc" action="cancel" /></Byline>;
+  return exitState.pending ? <Text>{tf('grove.termsDialogDismissHint', { key: exitState.keyName })}</Text> : <Byline><Text>{t('grove.termsDialogInputHint')}</Text></Byline>;
 }
 type PrivacySettingsDialogProps = {
   settings: AccountSettings;
@@ -397,7 +398,7 @@ export function PrivacySettingsDialog(t0) {
   if (domainExcluded) {
     let t4;
     if ($[5] === Symbol.for("react.memo_cache_sentinel")) {
-      t4 = <Text color="error">false (for emails with your domain)</Text>;
+      t4 = <Text color="error">{t('grove.valueComponentDomain')}</Text>;
       $[5] = t4;
     } else {
       t4 = $[5];
@@ -417,7 +418,7 @@ export function PrivacySettingsDialog(t0) {
   }
   let t4;
   if ($[7] !== domainExcluded) {
-    t4 = exitState => exitState.pending ? <Text>Press {exitState.keyName} again to exit</Text> : domainExcluded ? <KeyboardShortcutHint shortcut="Esc" action="cancel" /> : <Byline><KeyboardShortcutHint shortcut="Enter/Tab/Space" action="toggle" /><KeyboardShortcutHint shortcut="Esc" action="cancel" /></Byline>;
+    t4 = exitState => exitState.pending ? <Text>{tf('grove.termsDialogDismissHint', { key: exitState.keyName })}</Text> : domainExcluded ? <KeyboardShortcutHint shortcut="Esc" action="cancel" /> : <Byline><Text>{t('grove.dialogInputHint')}</Text></Byline>;
     $[7] = domainExcluded;
     $[8] = t4;
   } else {
@@ -425,14 +426,14 @@ export function PrivacySettingsDialog(t0) {
   }
   let t5;
   if ($[9] === Symbol.for("react.memo_cache_sentinel")) {
-    t5 = <Text>Review and manage your privacy settings at{" "}<Link url="https://claude.ai/settings/data-privacy-controls" /></Text>;
+    t5 = <Text>{tf('privacy.fallbackMessage', { url: <Link url="https://claude.ai/settings/data-privacy-controls" /> })}</Text>;
     $[9] = t5;
   } else {
     t5 = $[9];
   }
   let t6;
   if ($[10] === Symbol.for("react.memo_cache_sentinel")) {
-    t6 = <Box width={44}><Text bold={true}>Help improve Claude</Text></Box>;
+    t6 = <Box width={44}><Text bold={true}>{t('grove.helpImproveClaudeTitle')}</Text></Box>;
     $[10] = t6;
   } else {
     t6 = $[10];
@@ -447,7 +448,7 @@ export function PrivacySettingsDialog(t0) {
   }
   let t8;
   if ($[13] !== onDone || $[14] !== t4 || $[15] !== t7) {
-    t8 = <Dialog title="Data Privacy" color="professionalBlue" onCancel={onDone} inputGuide={t4}>{t5}{t7}</Dialog>;
+    t8 = <Dialog title={t('grove.dialogTitle')} color="professionalBlue" onCancel={onDone} inputGuide={t4}>{t5}{t7}</Dialog>;
     $[13] = onDone;
     $[14] = t4;
     $[15] = t7;

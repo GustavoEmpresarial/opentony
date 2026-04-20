@@ -76,6 +76,51 @@ function getOpenAIMissingKeyMessage(): string {
   ].join('\n')
 }
 
+const LOCAL_OPENAI_PROBE_MS = 2500
+
+/**
+ * Best-effort: if nothing answers at `<base>/models`, the next chat request
+ * will fail with "fetch failed". Surface that at validation time instead.
+ */
+async function getLocalOpenAiCompatibleReachabilityError(
+  baseUrl: string,
+  apiKey: string | undefined,
+): Promise<string | null> {
+  const trimmed = baseUrl.replace(/\/+$/, '')
+  const probeUrl = `${trimmed}/models`
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), LOCAL_OPENAI_PROBE_MS)
+  try {
+    const headers: Record<string, string> = {}
+    const key = apiKey?.trim()
+    if (key) {
+      headers.Authorization = `Bearer ${key}`
+    }
+    const res = await fetch(probeUrl, {
+      method: 'GET',
+      signal: controller.signal,
+      headers,
+    })
+    // Drain so the connection can close promptly (ignore errors).
+    void res.arrayBuffer().catch(() => {})
+    return null
+  } catch (e) {
+    const detail =
+      e instanceof Error && e.name === 'AbortError'
+        ? '(probe timed out)'
+        : e instanceof Error
+          ? `(${e.message})`
+          : ''
+    return [
+      `Cannot reach local OpenAI-compatible server at ${baseUrl} ${detail}`.trim(),
+      `Probe: GET ${probeUrl}`,
+      'Start the server on that host/port, fix OPENAI_BASE_URL (Ollama chat API is often http://127.0.0.1:11434/v1), or run /provider to pick another provider.',
+    ].join('\n')
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 export async function getProviderValidationError(
   env: NodeJS.ProcessEnv = process.env,
   options?: {
@@ -157,14 +202,37 @@ export async function getProviderValidationError(
     return getOpenAIMissingKeyMessage()
   }
 
+  if (
+    request.transport === 'chat_completions' &&
+    isLocalProviderUrl(request.baseUrl) &&
+    process.env.OPENTONY_SKIP_LOCAL_PROVIDER_PROBE !== '1'
+  ) {
+    const reachability = await getLocalOpenAiCompatibleReachabilityError(
+      request.baseUrl,
+      env.OPENAI_API_KEY,
+    )
+    if (reachability) {
+      return reachability
+    }
+  }
+
   return null
 }
+
+const LOCAL_OPENAI_UNREACHABLE_MARKER =
+  'Cannot reach local OpenAI-compatible server'
 
 export async function validateProviderEnvOrExit(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
   const error = await getProviderValidationError(env)
   if (error) {
+    // Let the TUI start so the user can run /provider; chat will still fail
+    // until the backend is up or the endpoint is fixed.
+    if (error.includes(LOCAL_OPENAI_UNREACHABLE_MARKER)) {
+      console.error(`Warning: ${error}\n`)
+      return
+    }
     console.error(error)
     process.exit(1)
   }

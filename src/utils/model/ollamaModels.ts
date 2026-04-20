@@ -5,7 +5,11 @@
  */
 
 import type { ModelOption } from './modelOptions.js'
-import { getOllamaApiBaseUrl } from '../providerDiscovery.js'
+import {
+  getOllamaApiBaseUrl,
+  isOllamaCloudApiOrigin,
+  resolveOllamaCloudBearerToken,
+} from '../providerDiscovery.js'
 
 let cachedOllamaOptions: ModelOption[] | null = null
 let fetchPromise: Promise<ModelOption[]> | null = null
@@ -19,9 +23,9 @@ export function isOllamaProvider(): boolean {
   if (process.env.OLLAMA_BASE_URL) return true
   if (!process.env.OPENAI_BASE_URL) return false
   const baseUrl = process.env.OPENAI_BASE_URL
-  // Match common Ollama port
   try {
     const parsed = new URL(baseUrl)
+    if (isOllamaCloudApiOrigin(baseUrl)) return true
     if (parsed.port === '11434') return true
   } catch {
     // ignore
@@ -39,10 +43,17 @@ export async function fetchOllamaModels(): Promise<ModelOption[]> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 5000)
 
+  const headers: Record<string, string> = {}
+  if (isOllamaCloudApiOrigin(apiUrl)) {
+    const token = resolveOllamaCloudBearerToken()
+    if (token) headers.Authorization = `Bearer ${token}`
+  }
+
   try {
     const response = await fetch(`${apiUrl}/api/tags`, {
       method: 'GET',
       signal: controller.signal,
+      headers,
     })
     if (!response.ok) return []
 

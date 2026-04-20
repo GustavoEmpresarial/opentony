@@ -3,6 +3,7 @@ import { expect, test, mock, describe, beforeEach, afterEach } from "bun:test";
 import { linuxSecretStorage } from "./linuxSecretStorage.js";
 import { windowsCredentialStorage } from "./windowsCredentialStorage.js";
 import { getSecureStorageServiceName, CREDENTIALS_SERVICE_SUFFIX } from "./macOsKeychainHelpers.js";
+import { getClaudeConfigHomeDir } from "../envUtils.js";
 
 // Mock execaSync
 const mockExecaSync = mock(() => ({ exitCode: 0, stdout: "" }));
@@ -36,19 +37,23 @@ describe("Secure Storage Platform Implementations", () => {
   };
 
   describe("Config-Dir Isolation", () => {
-    test("service name changes with CLAUDE_CONFIG_DIR", () => {
+    test("service name changes with OPENTONY_CONFIG_DIR", () => {
+      delete process.env.OPENTONY_CONFIG_DIR;
+      delete process.env.CLAUDE_CONFIG_DIR;
+      getClaudeConfigHomeDir.cache?.clear?.();
       const defaultName = getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX);
 
-      process.env.CLAUDE_CONFIG_DIR = "/tmp/other-config";
+      process.env.OPENTONY_CONFIG_DIR = "/tmp/other-config";
+      getClaudeConfigHomeDir.cache?.clear?.();
       const otherName = getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX);
 
       expect(otherName).not.toBe(defaultName);
-      expect(otherName).toContain("Claude Code");
+      expect(otherName).toContain("OpenTony");
       expect(otherName).toContain(CREDENTIALS_SERVICE_SUFFIX);
     });
 
     test("Linux storage uses scoped service name", () => {
-      process.env.CLAUDE_CONFIG_DIR = "/tmp/linux-scoped";
+      process.env.OPENTONY_CONFIG_DIR = "/tmp/linux-scoped";
       const expectedName = getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX);
 
       linuxSecretStorage.update(testData);
@@ -58,7 +63,7 @@ describe("Secure Storage Platform Implementations", () => {
     });
 
     test("Windows storage uses scoped resource name", () => {
-      process.env.CLAUDE_CONFIG_DIR = "/tmp/win-scoped";
+      process.env.OPENTONY_CONFIG_DIR = "/tmp/win-scoped";
       const expectedName = getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX);
 
       windowsCredentialStorage.update(testData);

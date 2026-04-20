@@ -1,0 +1,23 @@
+#!/usr/bin/env node
+
+import { existsSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const distPath = join(__dirname, '..', 'dist', 'web.js')
+
+if (!existsSync(distPath)) {
+  console.error(`
+opentony-web: dist/web.js not found.
+
+Build first:
+  bun run build
+
+Then run:
+  opentony-web
+`)
+  process.exit(1)
+}
+
+await import(pathToFileURL(distPath).href)

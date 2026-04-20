@@ -1,10 +1,11 @@
+import { t } from '../../i18n/index.js'
 import type { Command } from '../../commands.js'
 
 const config = {
   aliases: ['settings'],
   type: 'local-jsx',
   name: 'config',
-  description: 'Open config panel',
+  description: t('cmd.config.description'),
   load: () => import('./config.js'),
 } satisfies Command
 

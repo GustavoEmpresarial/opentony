@@ -306,6 +306,56 @@ function ensureUniqueSuggestionIds(items: SuggestionItem[]): SuggestionItem[] {
 }
 
 /**
+ * Built-in slash commands listed first when the user types only `/`, so
+ * config (settings), provider, model, etc. stay visible without scrolling
+ * past dozens of skills.
+ */
+const PINNED_BUILTIN_SLASH_ORDER = [
+  'provider',
+  'skills',
+  'model',
+  'mcp',
+  'config',
+  'help',
+  'status',
+  'resume',
+  'session',
+  'clear',
+  'compact',
+  'reset',
+  'exit',
+  'setup',
+  'permissions',
+  'ide',
+  'mobile',
+  'theme',
+  'color',
+  'init',
+  'add-dir',
+  'memory',
+  'hooks',
+  'tasks',
+  'files',
+  'diff',
+  'cost',
+  'copy',
+  'btw',
+  'doctor',
+] as const
+
+function orderBuiltinsWithPinnedFirst(cmds: Command[]): Command[] {
+  const pinned = new Set<string>(PINNED_BUILTIN_SLASH_ORDER)
+  const byName = new Map(cmds.map(c => [getCommandName(c), c]))
+  const head: Command[] = []
+  for (const name of PINNED_BUILTIN_SLASH_ORDER) {
+    const c = byName.get(name)
+    if (c) head.push(c)
+  }
+  const tail = cmds.filter(c => !pinned.has(getCommandName(c)))
+  return [...head, ...tail]
+}
+
+/**
  * Generate command suggestions based on input
  */
 export function generateCommandSuggestions(
@@ -381,6 +431,7 @@ export function generateCommandSuggestions(
       getCommandName(a).localeCompare(getCommandName(b))
 
     builtinCommands.sort(sortAlphabetically)
+    const orderedBuiltins = orderBuiltinsWithPinnedFirst(builtinCommands)
     userCommands.sort(sortAlphabetically)
     projectCommands.sort(sortAlphabetically)
     policyCommands.sort(sortAlphabetically)
@@ -390,7 +441,7 @@ export function generateCommandSuggestions(
     // so they remain visible even when many skills are installed
     return ensureUniqueSuggestionIds([
       ...recentlyUsed,
-      ...builtinCommands,
+      ...orderedBuiltins,
       ...userCommands,
       ...projectCommands,
       ...policyCommands,

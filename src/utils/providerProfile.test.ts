@@ -41,7 +41,7 @@ function profile(profile: ProfileFile['profile'], env: ProfileFile['env']): Prof
   }
 }
 
-const missingCodexAuthPath = join(tmpdir(), 'openclaude-missing-codex-auth.json')
+const missingCodexAuthPath = join(tmpdir(), 'opentony-missing-codex-auth.json')
 
 test('matching persisted ollama env is reused for ollama launch', async () => {
   const env = await buildLaunchEnv({
@@ -286,7 +286,7 @@ test('codex launch ignores placeholder codex env keys', async () => {
 })
 
 test('codex launch prefers auth account id over stale persisted value', async () => {
-  const codexHome = mkdtempSync(join(tmpdir(), 'openclaude-codex-'))
+  const codexHome = mkdtempSync(join(tmpdir(), 'opentony-codex-'))
   try {
     writeFileSync(
       join(codexHome, 'auth.json'),
@@ -407,7 +407,7 @@ test('gemini profiles require a key', () => {
 })
 
 test('saveProfileFile writes a profile that loadProfileFile can read back', () => {
-  const cwd = mkdtempSync(join(tmpdir(), 'openclaude-profile-file-'))
+  const cwd = mkdtempSync(join(tmpdir(), 'opentony-profile-file-'))
 
   try {
     const persisted = createProfileFile('openai', {
@@ -454,7 +454,7 @@ test('buildCodexProfileEnv tags OAuth-saved profiles so logout can remove them s
 })
 
 test('clearPersistedCodexOAuthProfile removes only persisted Codex OAuth profiles', async () => {
-  const cwd = mkdtempSync(join(tmpdir(), 'openclaude-codex-oauth-profile-'))
+  const cwd = mkdtempSync(join(tmpdir(), 'opentony-codex-oauth-profile-'))
 
   try {
     const providerProfileModule = await import(
@@ -767,4 +767,24 @@ test('atomic-chat launch ignores mismatched persisted openai env', async () => {
   assert.equal(env.OPENAI_API_KEY, undefined)
   assert.equal(env.CODEX_API_KEY, undefined)
   assert.equal(env.CHATGPT_ACCOUNT_ID, undefined)
+})
+
+test('ollama-cloud launch uses persisted key and ollama.com defaults', async () => {
+  const env = await buildLaunchEnv({
+    profile: 'ollama-cloud',
+    persisted: profile('ollama-cloud', {
+      OPENAI_BASE_URL: 'https://ollama.com/v1',
+      OPENAI_MODEL: 'qwen2.5-coder:32b',
+      OPENAI_API_KEY: 'oc_test_key',
+      OLLAMA_API_KEY: 'oc_test_key',
+    }),
+    goal: 'balanced',
+    processEnv: {},
+  })
+
+  assert.equal(env.CLAUDE_CODE_USE_OPENAI, '1')
+  assert.equal(env.OPENAI_BASE_URL, 'https://ollama.com/v1')
+  assert.equal(env.OPENAI_MODEL, 'qwen2.5-coder:32b')
+  assert.equal(env.OPENAI_API_KEY, 'oc_test_key')
+  assert.equal(env.OLLAMA_API_KEY, 'oc_test_key')
 })

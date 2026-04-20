@@ -21,8 +21,10 @@ import { normalizeApiKeyForConfig } from './utils/authPortable.js';
 import { getExternalClaudeMdIncludes, getMemoryFiles, shouldShowClaudeMdExternalIncludesWarning } from './utils/claudemd.js';
 import { checkHasTrustDialogAccepted, getCustomApiKeyStatus, getGlobalConfig, saveGlobalConfig } from './utils/config.js';
 import { updateDeepLinkTerminalPreference } from './utils/deepLink/terminalPreference.js';
+import { getGlobalClaudeFile } from './utils/env.js';
 import { isEnvTruthy, isRunningOnHomespace } from './utils/envUtils.js';
 import { type FpsMetrics, FpsTracker } from './utils/fpsTracker.js';
+import { getFsImplementation } from './utils/fsOperations.js';
 import { updateGithubRepoPathMapping } from './utils/githubRepoPathMapping.js';
 import { applyConfigEnvironmentVariables } from './utils/managedEnv.js';
 import { usesAnthropicAccountFlow } from './utils/model/providers.js';
@@ -111,6 +113,19 @@ export async function showSetupScreens(root: Root, permissionMode: PermissionMod
   const usesAnthropicSetup = usesAnthropicAccountFlow();
   const config = getGlobalConfig();
   let onboardingShown = false;
+  const firstLaunchWithoutConfig = !getFsImplementation().existsSync(getGlobalClaudeFile());
+
+  if (firstLaunchWithoutConfig) {
+    onboardingShown = true;
+    const {
+      SetupWizard
+    } = await import('./commands/setup/setup.js');
+    await showSetupDialog(root, done => <SetupWizard onDone={() => {
+      void done();
+    }} />, {
+      onChangeAppState
+    });
+  }
 
   // Skip onboarding dialog for third-party providers (no Anthropic account needed)
   if (usesAnthropicSetup && (!config.theme || !config.hasCompletedOnboarding) // always show onboarding at least once
@@ -211,7 +226,7 @@ export async function showSetupScreens(root: Root, permissionMode: PermissionMod
 
   // Check for custom API key
   // On homespace, ANTHROPIC_API_KEY is preserved in process.env for child
-  // processes but ignored by Claude Code itself (see auth.ts).
+  // processes but ignored by OpenTony itself (see auth.ts).
   if (process.env.ANTHROPIC_API_KEY && !isRunningOnHomespace()) {
     const customApiKeyTruncated = normalizeApiKeyForConfig(process.env.ANTHROPIC_API_KEY);
     const keyStatus = getCustomApiKeyStatus(customApiKeyTruncated);

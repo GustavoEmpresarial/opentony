@@ -15,15 +15,31 @@ import { BriefTool } from './tools/BriefTool/BriefTool.js'
 /* eslint-disable @typescript-eslint/no-require-imports */
 const REPLTool = null
 const SuggestBackgroundPRTool = null
+const requireToolModule = (modulePath: string) => {
+  try {
+    return require(modulePath)
+  } catch (error) {
+    if (modulePath.endsWith('.js')) {
+      return require(modulePath.slice(0, -3) + '.ts')
+    }
+    throw error
+  }
+}
 const SleepTool =
   feature('PROACTIVE') || feature('KAIROS')
-    ? require('./tools/SleepTool/SleepTool.js').SleepTool
+    ? requireToolModule('./tools/SleepTool/SleepTool.js').SleepTool
     : null
-const cronTools = [
-  require('./tools/ScheduleCronTool/CronCreateTool.js').CronCreateTool,
-  require('./tools/ScheduleCronTool/CronDeleteTool.js').CronDeleteTool,
-  require('./tools/ScheduleCronTool/CronListTool.js').CronListTool,
-]
+const cronTools = (() => {
+  try {
+    return [
+      requireToolModule('./tools/ScheduleCronTool/CronCreateTool.js').CronCreateTool,
+      requireToolModule('./tools/ScheduleCronTool/CronDeleteTool.js').CronDeleteTool,
+      requireToolModule('./tools/ScheduleCronTool/CronListTool.js').CronListTool,
+    ]
+  } catch {
+    return []
+  }
+})()
 const RemoteTriggerTool = feature('AGENT_TRIGGERS_REMOTE')
   ? require('./tools/RemoteTriggerTool/RemoteTriggerTool.js').RemoteTriggerTool
   : null

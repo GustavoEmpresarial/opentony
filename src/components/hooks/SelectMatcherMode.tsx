@@ -8,6 +8,7 @@ import { c as _c } from "react-compiler-runtime";
 import * as React from 'react';
 import type { HookEvent } from 'src/entrypoints/agentSdkTypes.js';
 import { Box, Text } from '../../ink.js';
+import { t } from '../../i18n/index.js';
 import { type HookSource, hookSourceInlineDisplayString, type IndividualHookConfig } from '../../utils/hooks/hooksSettings.js';
 import { plural } from '../../utils/stringUtils.js';
 import { Select } from '../CustomSelect/select.js';
@@ -67,7 +68,7 @@ export function SelectMatcherMode(t0) {
     const t2 = `${selectedEvent} - Matchers`;
     let t3;
     if ($[7] === Symbol.for("react.memo_cache_sentinel")) {
-      t3 = <Box flexDirection="column" gap={1}><Text dimColor={true}>No hooks configured for this event.</Text><Text dimColor={true}>To add hooks, edit settings.json directly or ask Claude.</Text></Box>;
+      t3 = <Box flexDirection="column" gap={1}><Text dimColor={true}>{t('hooksUi.noHooksForEvent')}</Text><Text dimColor={true}>{t('hooksUi.addHooksHint')}</Text></Box>;
       $[7] = t3;
     } else {
       t3 = $[7];
@@ -128,7 +129,7 @@ export function SelectMatcherMode(t0) {
 }
 function _temp3(item) {
   const sourceText = item.sources.map(hookSourceInlineDisplayString).join(", ");
-  const matcherLabel = item.matcher || "(all)";
+  const matcherLabel = item.matcher || t('hooksUi.matcherAll');
   return {
     label: `[${sourceText}] ${matcherLabel}`,
     value: item.matcher,
@@ -136,7 +137,7 @@ function _temp3(item) {
   };
 }
 function _temp2() {
-  return <Text>Esc to go back</Text>;
+  return <Text>{t('hooksUi.goBackEsc')}</Text>;
 }
 function _temp(h) {
   return h.source;

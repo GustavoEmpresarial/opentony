@@ -18,8 +18,9 @@ import { agenticSessionSearch } from '../../utils/agenticSessionSearch.js';
 import { checkCrossProjectResume } from '../../utils/crossProjectResume.js';
 import { getWorktreePaths } from '../../utils/getWorktreePaths.js';
 import { logError } from '../../utils/log.js';
-import { getLastSessionLog, getSessionIdFromLog, isCustomTitleEnabled, isLiteLog, loadAllProjectsMessageLogs, loadFullLog, loadSameRepoMessageLogs, searchSessionsByCustomTitle } from '../../utils/sessionStorage.js';
+import { getSessionIdFromLog, isCustomTitleEnabled, isLiteLog, loadAllProjectsMessageLogs, loadFullLog, loadSameRepoMessageLogs, searchSessionsByCustomTitle } from '../../utils/sessionStorage.js';
 import { validateUuid } from '../../utils/uuid.js';
+import { t, tf } from '../../i18n/index.js';
 type ResumeResult = {
   resultType: 'sessionNotFound';
   arg: string;
@@ -31,9 +32,12 @@ type ResumeResult = {
 function resumeHelpMessage(result: ResumeResult): string {
   switch (result.resultType) {
     case 'sessionNotFound':
-      return `Session ${chalk.bold(result.arg)} was not found.`;
+      return tf('resume.sessionNotFound', { arg: chalk.bold(result.arg) });
     case 'multipleMatches':
-      return `Found ${result.count} sessions matching ${chalk.bold(result.arg)}. Please use /resume to pick a specific session.`;
+      return tf('resume.multipleMatches', {
+        count: result.count,
+        arg: chalk.bold(result.arg)
+      });
   }
 }
 function ResumeError(t0) {
@@ -110,12 +114,12 @@ function ResumeCommand({
       const allLogs = allProjects ? await loadAllProjectsMessageLogs() : await loadSameRepoMessageLogs(paths);
       const resumable = filterResumableSessions(allLogs, getSessionId());
       if (resumable.length === 0) {
-        onDone('No conversations found to resume');
+        onDone(t('resume.noConversations'));
         return;
       }
       setLogs(resumable);
     } catch (_err) {
-      onDone('Failed to load conversations');
+      onDone(t('resume.failedLoad'));
     } finally {
       setLoading(false);
     }
@@ -136,7 +140,7 @@ function ResumeCommand({
   async function handleSelect(log: LogOption) {
     const sessionId = validateUuid(getSessionIdFromLog(log));
     if (!sessionId) {
-      onDone('Failed to resume conversation');
+      onDone(t('resume.failedResume'));
       return;
     }
 
@@ -158,7 +162,7 @@ function ResumeCommand({
       if (raw) process.stdout.write(raw);
 
       // Format the output message
-      const message = ['', 'This conversation is from a different directory.', '', 'To resume, run:', `  ${crossProjectCheck.command}`, '', '(Command copied to clipboard)', ''].join('\n');
+      const message = ['', t('resume.differentDirectory'), '', t('resume.toResumeRun'), `  ${crossProjectCheck.command}`, '', t('resume.copiedToClipboard'), ''].join('\n');
       onDone(message, {
         display: 'user'
       });
@@ -170,20 +174,20 @@ function ResumeCommand({
     void onResume(sessionId, fullLog, 'slash_command_picker');
   }
   function handleCancel() {
-    onDone('Resume cancelled', {
+    onDone(t('resume.cancelled'), {
       display: 'system'
     });
   }
   if (loading) {
     return <Box>
         <Spinner />
-        <Text> Loading conversations…</Text>
+        <Text> {t('resume.loading')}</Text>
       </Box>;
   }
   if (resuming) {
     return <Box>
         <Spinner />
-        <Text> Resuming conversation…</Text>
+        <Text> {t('resume.resuming')}</Text>
       </Box>;
   }
   return <LogSelector logs={logs} maxHeight={insideModal ? Math.floor(rows / 2) : rows - 2} onCancel={handleCancel} onSelect={handleSelect} onLogsChanged={() => loadLogs(showAllProjects, worktreePaths)} showAllProjects={showAllProjects} onToggleAllProjects={handleToggleAllProjects} onAgenticSearch={agenticSessionSearch} />;
@@ -200,7 +204,7 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
       });
     } catch (error) {
       logError(error as Error);
-      onDone(`Failed to resume: ${(error as Error).message}`);
+      onDone(tf('resume.failedResumeWithMessage', { message: (error as Error).message }));
     }
   };
   const arg = args?.trim();
@@ -214,7 +218,7 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
   const worktreePaths = await getWorktreePaths(getOriginalCwd());
   const logs = await loadSameRepoMessageLogs(worktreePaths);
   if (logs.length === 0) {
-    const message = 'No conversations found to resume.';
+    const message = t('resume.noConversations');
     return <ResumeError message={message} args={arg} onDone={() => onDone(message)} />;
   }
 

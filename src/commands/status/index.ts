@@ -1,10 +1,10 @@
+import { t } from '../../i18n/index.js'
 import type { Command } from '../../commands.js'
 
 const status = {
   type: 'local-jsx',
   name: 'status',
-  description:
-    'Show Claude Code status including version, model, account, API connectivity, and tool statuses',
+  description: t('cmd.status.description'),
   immediate: true,
   load: () => import('./status.js'),
 } satisfies Command

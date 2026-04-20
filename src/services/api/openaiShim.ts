@@ -1,5 +1,5 @@
 /**
- * OpenAI-compatible API shim for Claude Code.
+ * OpenAI-compatible API shim for OpenTony.
  *
  * Translates Anthropic SDK calls (anthropic.beta.messages.create) into
  * OpenAI-compatible chat completion requests and streams back events
@@ -60,6 +60,7 @@ import {
   normalizeToolArguments,
   hasToolFieldMapping,
 } from './toolArgumentNormalization.js'
+import { MultiProviderManager } from './multiProvider.js'
 
 type SecretValueSource = Partial<{
   OPENAI_API_KEY: string
@@ -311,7 +312,7 @@ function convertMessages(
   }
 
   for (const msg of messages) {
-    // Claude Code wraps messages in { role, message: { role, content } }
+    // OpenTony wraps messages in { role, message: { role, content } }
     const inner = msg.message ?? msg
     const role = (inner as { role?: string }).role ?? msg.role
     const content = (inner as { content?: unknown }).content
@@ -1363,183 +1364,223 @@ class OpenAIShimMessages {
 
     const isGemini = isGeminiMode()
     const isMiniMax = !!process.env.MINIMAX_API_KEY
-    const apiKey =
+    const baseApiKey =
       this.providerOverride?.apiKey ??
       process.env.OPENAI_API_KEY ??
       (isMiniMax ? process.env.MINIMAX_API_KEY : '')
-    // Detect Azure endpoints by hostname (not raw URL) to prevent bypass via
-    // path segments like https://evil.com/cognitiveservices.azure.com/
-    let isAzure = false
-    try {
-      const { hostname } = new URL(request.baseUrl)
-      isAzure = hostname.endsWith('.azure.com') &&
-        (hostname.includes('cognitiveservices') || hostname.includes('openai') || hostname.includes('services.ai'))
-    } catch { /* malformed URL — not Azure */ }
 
-    if (apiKey) {
-      if (isAzure) {
-        // Azure uses api-key header instead of Bearer token
-        headers['api-key'] = apiKey
-      } else {
-        headers.Authorization = `Bearer ${apiKey}`
-      }
-    } else if (isGemini) {
-      const geminiCredential = await resolveGeminiCredential(process.env)
-      if (geminiCredential.kind !== 'none') {
-        headers.Authorization = `Bearer ${geminiCredential.credential}`
-        if (geminiCredential.kind !== 'api-key' && 'projectId' in geminiCredential && geminiCredential.projectId) {
-          headers['x-goog-user-project'] = geminiCredential.projectId
+    const manager = new MultiProviderManager(request.baseUrl, baseApiKey)
+    let lastError: unknown
+
+    for (let providerAttempt = 0; providerAttempt < manager.count; providerAttempt++) {
+      const currentInstance = manager.getCurrent()
+      const currentBaseUrl = currentInstance.baseUrl
+      const currentApiKey = currentInstance.apiKey
+
+      // Detect Azure endpoints by hostname (not raw URL) to prevent bypass via
+      // path segments like https://evil.com/cognitiveservices.azure.com/
+      let isAzure = false
+      try {
+        const { hostname } = new URL(currentBaseUrl)
+        isAzure = hostname.endsWith('.azure.com') &&
+          (hostname.includes('cognitiveservices') || hostname.includes('openai') || hostname.includes('services.ai'))
+      } catch { /* malformed URL — not Azure */ }
+
+      const currentHeaders: Record<string, string> = { ...headers }
+
+      if (currentApiKey) {
+        if (isAzure) {
+          // Azure uses api-key header instead of Bearer token
+          currentHeaders['api-key'] = currentApiKey
+        } else {
+          currentHeaders.Authorization = `Bearer ${currentApiKey}`
+        }
+      } else if (isGemini) {
+        const geminiCredential = await resolveGeminiCredential(process.env)
+        if (geminiCredential.kind !== 'none') {
+          currentHeaders.Authorization = `Bearer ${geminiCredential.credential}`
+          if (geminiCredential.kind !== 'api-key' && 'projectId' in geminiCredential && geminiCredential.projectId) {
+            currentHeaders['x-goog-user-project'] = geminiCredential.projectId
+          }
         }
       }
-    }
 
-    if (isGithubCopilot) {
-      Object.assign(headers, COPILOT_HEADERS)
-    } else if (isGithubModels) {
-      headers['Accept'] = 'application/vnd.github+json'
-      headers['X-GitHub-Api-Version'] = '2022-11-28'
-    }
+      if (isGithubCopilot) {
+        Object.assign(currentHeaders, COPILOT_HEADERS)
+      } else if (isGithubModels) {
+        currentHeaders['Accept'] = 'application/vnd.github+json'
+        currentHeaders['X-GitHub-Api-Version'] = '2022-11-28'
+      }
 
-    // Build the chat completions URL
-    // Azure Cognitive Services / Azure OpenAI require a deployment-specific path
-    // and an api-version query parameter.
-    // Standard format: {base}/openai/deployments/{model}/chat/completions?api-version={version}
-    // Non-Azure: {base}/chat/completions
-    let chatCompletionsUrl: string
-    if (isAzure) {
-      const apiVersion = process.env.AZURE_OPENAI_API_VERSION ?? '2024-12-01-preview'
-      const deployment = request.resolvedModel ?? process.env.OPENAI_MODEL ?? 'gpt-4o'
-      // If base URL already contains /deployments/, use it as-is with api-version
-      if (/\/deployments\//i.test(request.baseUrl)) {
-        const base = request.baseUrl.replace(/\/+$/, '')
-        chatCompletionsUrl = `${base}/chat/completions?api-version=${apiVersion}`
+      // Build the chat completions URL
+      let chatCompletionsUrl: string
+      if (isAzure) {
+        const apiVersion = process.env.AZURE_OPENAI_API_VERSION ?? '2024-12-01-preview'
+        const deployment = request.resolvedModel ?? process.env.OPENAI_MODEL ?? 'gpt-4o'
+        if (/\/deployments\//i.test(currentBaseUrl)) {
+          const base = currentBaseUrl.replace(/\/+$/, '')
+          chatCompletionsUrl = `${base}/chat/completions?api-version=${apiVersion}`
+        } else {
+          const base = currentBaseUrl.replace(/\/(openai\/)?v1\/?$/, '').replace(/\/+$/, '')
+          chatCompletionsUrl = `${base}/openai/deployments/${deployment}/chat/completions?api-version=${apiVersion}`
+        }
       } else {
-        // Strip trailing /v1 or /openai/v1 if present, then build Azure path
-        const base = request.baseUrl.replace(/\/(openai\/)?v1\/?$/, '').replace(/\/+$/, '')
-        chatCompletionsUrl = `${base}/openai/deployments/${deployment}/chat/completions?api-version=${apiVersion}`
+        chatCompletionsUrl = `${currentBaseUrl}/chat/completions`
       }
-    } else {
-      chatCompletionsUrl = `${request.baseUrl}/chat/completions`
-    }
 
-    const fetchInit = {
-      method: 'POST' as const,
-      headers,
-      body: JSON.stringify(body),
-      signal: options?.signal,
-    }
-
-    const maxAttempts = isGithub ? GITHUB_429_MAX_RETRIES : 1
-    let response: Response | undefined
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      response = await fetchWithProxyRetry(chatCompletionsUrl, fetchInit)
-      if (response.ok) {
-        return response
+      // Prepare fetch init with per-call timeout support
+      const fetchInitBase = {
+        method: 'POST' as const,
+        headers: currentHeaders,
+        body: JSON.stringify(body)
       }
-      if (
-        isGithub &&
-        response.status === 429 &&
-        attempt < maxAttempts - 1
-      ) {
-        await response.text().catch(() => {})
-        const delaySec = Math.min(
-          GITHUB_429_BASE_DELAY_SEC * 2 ** attempt,
-          GITHUB_429_MAX_DELAY_SEC,
-        )
-        await sleepMs(delaySec * 1000)
-        continue
+      let fetchInit: any = { ...fetchInitBase }
+      // per-call timeout (ms) configurable via OPENTONY_PROVIDER_TIMEOUT_MS, default 15000ms
+      const timeoutMsEnv = Number(process.env.OPENTONY_PROVIDER_TIMEOUT_MS ?? '15000')
+      let timeoutTimer: any
+      if (timeoutMsEnv > 0) {
+        const ac = new AbortController()
+        fetchInit.signal = ac.signal
+        timeoutTimer = setTimeout(() => ac.abort(), timeoutMsEnv)
+      } else if (options?.signal) {
+        fetchInit.signal = options.signal
       }
-      // Read body exactly once here — Response body is a stream that can only
-      // be consumed a single time.
-      const errorBody = await response.text().catch(() => 'unknown error')
-      const rateHint =
-        isGithub && response.status === 429 ? formatRetryAfterHint(response) : ''
 
-      // If GitHub Copilot returns error about /chat/completions,
-      // try the /responses endpoint (needed for GPT-5+ models)
-      if (isGithub && response.status === 400) {
-        if (errorBody.includes('/chat/completions') || errorBody.includes('not accessible')) {
-          const responsesUrl = `${request.baseUrl}/responses`
-          const responsesBody: Record<string, unknown> = {
-            model: request.resolvedModel,
-            input: convertAnthropicMessagesToResponsesInput(
-              params.messages as Array<{
-                role?: string
-                message?: { role?: string; content?: unknown }
-                content?: unknown
-              }>,
-            ),
-            stream: params.stream ?? false,
-            store: false,
+      const maxAttempts = isGithub ? GITHUB_429_MAX_RETRIES : 1
+      let response: Response | undefined
+
+      try {
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          response = await fetchWithProxyRetry(chatCompletionsUrl, fetchInit)
+          if (timeoutTimer) clearTimeout(timeoutTimer)
+          if (response.ok) {
+            return response
           }
 
-          if (!Array.isArray(responsesBody.input) || responsesBody.input.length === 0) {
-            responsesBody.input = [
-              {
-                type: 'message',
-                role: 'user',
-                content: [{ type: 'input_text', text: '' }],
-              },
-            ]
+          if (isGithub && response.status === 429 && attempt < maxAttempts - 1) {
+            await response.text().catch(() => {})
+            const delaySec = Math.min(GITHUB_429_BASE_DELAY_SEC * 2 ** attempt, GITHUB_429_MAX_DELAY_SEC)
+            await sleepMs(delaySec * 1000)
+            continue
           }
 
-          const systemText = convertSystemPrompt(params.system)
-          if (systemText) {
-            responsesBody.instructions = systemText
+          if (manager.shouldFailover(response)) {
+            logForDebugging(`Provider failover: ${currentBaseUrl} (idx ${providerAttempt+1}/${manager.count}) returned ${response.status}, trying next...`, { level: 'warn' })
+            break // Break inner loop to try next provider instance
           }
 
-          if (body.max_tokens !== undefined) {
-            responsesBody.max_output_tokens = body.max_tokens
-          }
+          // Not a failover case, read body and return as error
+          const errorBody = await response.text().catch(() => 'unknown error')
+          const rateHint =
+            isGithub && response.status === 429 ? formatRetryAfterHint(response) : ''
 
-          if (params.tools && params.tools.length > 0) {
-            const convertedTools = convertToolsToResponsesTools(
-              params.tools as Array<{
-                name?: string
-                description?: string
-                input_schema?: Record<string, unknown>
-              }>,
-            )
-            if (convertedTools.length > 0) {
-              responsesBody.tools = convertedTools
+          // If GitHub Copilot returns error about /chat/completions,
+          // try the /responses endpoint (needed for GPT-5+ models)
+          if (isGithub && response.status === 400) {
+            if (errorBody.includes('/chat/completions') || errorBody.includes('not accessible')) {
+              const responsesUrl = `${currentBaseUrl}/responses`
+              const responsesBody: Record<string, unknown> = {
+                model: request.resolvedModel,
+                input: convertAnthropicMessagesToResponsesInput(
+                  params.messages as Array<{
+                    role?: string
+                    message?: { role?: string; content?: unknown }
+                    content?: unknown
+                  }>,
+                ),
+                stream: params.stream ?? false,
+                store: false,
+              }
+
+              if (!Array.isArray(responsesBody.input) || responsesBody.input.length === 0) {
+                responsesBody.input = [
+                  {
+                    type: 'message',
+                    role: 'user',
+                    content: [{ type: 'input_text', text: '' }],
+                  },
+                ]
+              }
+
+              const systemText = convertSystemPrompt(params.system)
+              if (systemText) {
+                responsesBody.instructions = systemText
+              }
+
+              if (body.max_tokens !== undefined) {
+                responsesBody.max_output_tokens = body.max_tokens
+              }
+
+              if (params.tools && params.tools.length > 0) {
+                const convertedTools = convertToolsToResponsesTools(
+                  params.tools as Array<{
+                    name?: string
+                    description?: string
+                    input_schema?: Record<string, unknown>
+                  }>,
+                )
+                if (convertedTools.length > 0) {
+                  responsesBody.tools = convertedTools
+                }
+              }
+
+              const responsesResponse = await fetchWithProxyRetry(responsesUrl, {
+                method: 'POST',
+                headers: currentHeaders,
+                body: JSON.stringify(responsesBody),
+                signal: options?.signal,
+              })
+              if (responsesResponse.ok) {
+                return responsesResponse
+              }
+              const responsesErrorBody = await responsesResponse.text().catch(() => 'unknown error')
+              let responsesErrorResponse: object | undefined
+              try {
+                responsesErrorResponse = JSON.parse(responsesErrorBody)
+              } catch {
+                /* raw text */
+              }
+              throw APIError.generate(
+                responsesResponse.status,
+                responsesErrorResponse,
+                `OpenAI API error ${responsesResponse.status}: ${responsesErrorBody}`,
+                responsesResponse.headers as unknown as Headers,
+              )
             }
           }
 
-          const responsesResponse = await fetchWithProxyRetry(responsesUrl, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(responsesBody),
-            signal: options?.signal,
-          })
-          if (responsesResponse.ok) {
-            return responsesResponse
+          let errorResponse: object | undefined
+          try {
+            errorResponse = JSON.parse(errorBody)
+          } catch {
+            /* raw text */
           }
-          const responsesErrorBody = await responsesResponse.text().catch(() => 'unknown error')
-          let responsesErrorResponse: object | undefined
-          try { responsesErrorResponse = JSON.parse(responsesErrorBody) } catch { /* raw text */ }
           throw APIError.generate(
-            responsesResponse.status,
-            responsesErrorResponse,
-            `OpenAI API error ${responsesResponse.status}: ${responsesErrorBody}`,
-            responsesResponse.headers,
+            response.status,
+            errorResponse,
+            `OpenAI API error ${response.status}: ${errorBody}${rateHint}`,
+            response.headers as unknown as Headers,
           )
         }
+      } catch (err) {
+        lastError = err
+        if (manager.shouldFailover(null, err)) {
+          logForDebugging(`Provider failover due to error on ${currentBaseUrl} (idx ${providerAttempt+1}/${manager.count}): ${err instanceof Error ? err.message : String(err)}`, { level: 'warn' })
+          manager.next()
+          continue
+        }
+        throw err
       }
 
-      let errorResponse: object | undefined
-      try { errorResponse = JSON.parse(errorBody) } catch { /* raw text */ }
-      throw APIError.generate(
-        response.status,
-        errorResponse,
-        `OpenAI API error ${response.status}: ${errorBody}${rateHint}`,
-        response.headers as unknown as Headers,
-      )
+      if (manager.next()) {
+        continue
+      } else {
+        break
+      }
     }
 
-    throw APIError.generate(
-      500, undefined, 'OpenAI shim: request loop exited unexpectedly',
-      new Headers(),
-    )
+    if (lastError) throw lastError
+    throw new Error('No provider instances available')
   }
 
   private _convertNonStreamingResponse(

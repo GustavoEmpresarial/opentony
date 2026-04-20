@@ -23,6 +23,7 @@ import {
   getActiveProviderProfile,
   getProviderPresetDefaults,
   getProviderProfiles,
+  importProviderProfiles,
   setActiveProviderProfile,
   type ProviderPreset,
   type ProviderProfileInput,
@@ -40,10 +41,18 @@ import {
   listOllamaModels,
 } from '../utils/providerDiscovery.js'
 import {
+  buildOctoAIProfileInputs,
+  listOctoAIModels,
+  parseOctoAIModelSelection,
+  type OctoAIModel,
+} from '../utils/octoai.js'
+import {
   rankOllamaModels,
   recommendOllamaModel,
 } from '../utils/providerRecommendation.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
+import { t } from '../i18n/index.js'
+import { tf } from '../i18n/index.js'
 import {
   type OptionWithDescription,
   Select,
@@ -68,6 +77,7 @@ type Screen =
   | 'menu'
   | 'select-preset'
   | 'select-ollama-model'
+  | 'octoai-import'
   | 'codex-oauth'
   | 'form'
   | 'select-active'
@@ -88,39 +98,16 @@ type OllamaSelectionState =
     }
   | { state: 'unavailable'; message: string }
 
-const FORM_STEPS: Array<{
-  key: DraftField
-  label: string
-  placeholder: string
-  helpText: string
-  optional?: boolean
-}> = [
-  {
-    key: 'name',
-    label: 'Provider name',
-    placeholder: 'e.g. Ollama Home, OpenAI Work',
-    helpText: 'A short label shown in /provider and startup setup.',
-  },
-  {
-    key: 'baseUrl',
-    label: 'Base URL',
-    placeholder: 'e.g. http://localhost:11434/v1',
-    helpText: 'API base URL used for this provider profile.',
-  },
-  {
-    key: 'model',
-    label: 'Default model',
-    placeholder: 'e.g. llama3.1:8b or glm-4.7, glm-4.7-flash',
-    helpText: 'Model name(s) to use. Separate multiple with commas; first is default.',
-  },
-  {
-    key: 'apiKey',
-    label: 'API key',
-    placeholder: 'Leave empty if your provider does not require one',
-    helpText: 'Optional. Press Enter with empty value to skip.',
-    optional: true,
-  },
-]
+/** Maps preset id to `messages.*.provider.preset.<id>` keys. */
+function presetI18nId(value: string): string {
+  const map: Record<string, string> = {
+    'ollama-cloud': 'ollamaCloud',
+    'codex-oauth': 'codexOauth',
+    'azure-openai': 'azureOpenai',
+    'nvidia-nim': 'nvidiaNim',
+  }
+  return map[value] ?? value
+}
 
 const GITHUB_PROVIDER_ID = '__github_models__'
 const GITHUB_PROVIDER_LABEL = 'GitHub Models'
@@ -261,7 +248,7 @@ function CodexOAuthSetup({
   }, persistCredentials: (options?: { profileId?: string }) => void) => {
     await onConfigured(tokens, persistCredentials)
   }, [onConfigured])
-  useKeybinding('confirm:no', onBack, [onBack])
+  useKeybinding('confirm:no', onBack)
 
   const status = useCodexOAuthFlow({
     onAuthenticated: handleAuthenticated,
@@ -271,16 +258,16 @@ function CodexOAuthSetup({
     return (
       <Box flexDirection="column" gap={1}>
         <Text color="error" bold>
-          Codex OAuth failed
+          {t('provider.codexOauthFailed')}
         </Text>
         <Text>{status.message}</Text>
-        <Text dimColor>Press Enter or Esc to go back.</Text>
+        <Text dimColor>{t('provider.codexPressEnterEsc')}</Text>
         <Select
           options={[
             {
               value: 'back',
-              label: 'Back',
-              description: 'Return to provider presets',
+              label: t('provider.back'),
+              description: t('provider.codexBackPresetDesc'),
             },
           ]}
           onChange={onBack}
@@ -294,34 +281,25 @@ function CodexOAuthSetup({
   return (
     <Box flexDirection="column" gap={1}>
       <Text color="remember" bold>
-        Codex OAuth
+        {t('provider.codexOauthTitle')}
       </Text>
-      <Text>
-        Sign in with your ChatGPT account in the browser. OpenClaude will store
-        the resulting Codex credentials securely and switch this session to the
-        new Codex login when setup completes.
-      </Text>
+      <Text>{t('provider.codexIntro')}</Text>
       {status.state === 'starting' ? (
-        <Text dimColor>Starting local callback and preparing your browser...</Text>
+        <Text dimColor>{t('provider.codexStarting')}</Text>
       ) : status.browserOpened === false ? (
         <>
-          <Text color="warning">
-            Browser did not open automatically. Visit this URL to continue:
-          </Text>
+          <Text color="warning">{t('provider.codexBrowserNoOpen')}</Text>
           <Text>{status.authUrl}</Text>
         </>
       ) : status.browserOpened === true ? (
         <>
-          <Text dimColor>
-            Browser opened. Finish the ChatGPT sign-in there and this setup will
-            complete automatically.
-          </Text>
+          <Text dimColor>{t('provider.codexBrowserDone')}</Text>
           <Text>{status.authUrl}</Text>
         </>
       ) : (
-        <Text dimColor>Opening your browser...</Text>
+        <Text dimColor>{t('provider.codexOpeningBrowser')}</Text>
       )}
-      <Text dimColor>Press Esc to cancel and go back.</Text>
+      <Text dimColor>{t('provider.codexPressEsc')}</Text>
     </Box>
   )
 }
@@ -369,8 +347,51 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   const [ollamaSelection, setOllamaSelection] = React.useState<OllamaSelectionState>({
     state: 'idle',
   })
+  const [octoAIApiKey, setOctoAIApiKey] = React.useState('')
+  const [octoAIApiKeyCursor, setOctoAIApiKeyCursor] = React.useState(0)
+  const [octoAISelectionText, setOctoAISelectionText] = React.useState('all')
+  const [octoAISelectionCursor, setOctoAISelectionCursor] = React.useState(3)
+  const [octoAIModels, setOctoAIModels] = React.useState<OctoAIModel[] | null>(null)
+  const [octoAILoading, setOctoAILoading] = React.useState(false)
 
-  const currentStep = FORM_STEPS[formStepIndex] ?? FORM_STEPS[0]
+  function buildFormSteps(): Array<{
+    key: DraftField
+    label: string
+    placeholder: string
+    helpText: string
+    optional?: boolean
+  }> {
+    return [
+      {
+        key: 'name',
+        label: t('provider.form.nameLabel'),
+        placeholder: t('provider.form.namePlaceholder'),
+        helpText: t('provider.form.nameHelp'),
+      },
+      {
+        key: 'baseUrl',
+        label: t('provider.form.baseUrlLabel'),
+        placeholder: t('provider.form.baseUrlPlaceholder'),
+        helpText: t('provider.form.baseUrlHelp'),
+      },
+      {
+        key: 'model',
+        label: t('provider.form.modelLabel'),
+        placeholder: t('provider.form.modelPlaceholder'),
+        helpText: t('provider.form.modelHelp'),
+      },
+      {
+        key: 'apiKey',
+        label: t('provider.form.apiKeyLabel'),
+        placeholder: t('provider.form.apiKeyPlaceholder'),
+        helpText: t('provider.form.apiKeyHelp'),
+        optional: true,
+      },
+    ]
+  }
+
+  const formSteps = buildFormSteps()
+  const currentStep = formSteps[formStepIndex] ?? formSteps[0]
   const currentStepKey = currentStep.key
   const currentValue = draft[currentStepKey]
 
@@ -449,7 +470,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     setOllamaSelection({ state: 'loading' })
 
     void (async () => {
-      const available = await hasLocalOllama(draft.baseUrl)
+      const available = await hasLocalOllama(draft.baseUrl, draft.apiKey)
       if (!available) {
         if (!cancelled) {
           setOllamaSelection({
@@ -461,7 +482,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         return
       }
 
-      const models = await listOllamaModels(draft.baseUrl)
+      const models = await listOllamaModels(draft.baseUrl, draft.apiKey)
       if (models.length === 0) {
         if (!cancelled) {
           setOllamaSelection({
@@ -491,7 +512,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     return () => {
       cancelled = true
     }
-  }, [draft.baseUrl, screen])
+  }, [draft.apiKey, draft.baseUrl, screen])
 
   function refreshProfiles(): void {
     const nextProfiles = getProviderProfiles()
@@ -525,10 +546,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     }
 
     if (options.warnings.length > 0) {
-      return `${options.prefix}. OpenClaude switched to it for this session with warnings: ${options.warnings.join('; ')}.`
+      return `${options.prefix}. OpenTony switched to it for this session with warnings: ${options.warnings.join('; ')}.`
     }
 
-    return `${options.prefix}. OpenClaude switched to it for this session.`
+    return `${options.prefix}. OpenTony switched to it for this session.`
   }
 
   async function activateCodexOAuthSession(tokens?: {
@@ -651,6 +672,79 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     setScreen('menu')
   }
 
+  function resetOctoAIImportState(): void {
+    setOctoAIApiKey('')
+    setOctoAIApiKeyCursor(0)
+    setOctoAISelectionText('all')
+    setOctoAISelectionCursor(3)
+    setOctoAIModels(null)
+    setOctoAILoading(false)
+  }
+
+  async function fetchOctoAIModels(apiKey: string): Promise<void> {
+    const token = apiKey.trim()
+    if (!token) {
+      setErrorMessage('OctoAI HUB API key is required.')
+      return
+    }
+
+    setErrorMessage(undefined)
+    setOctoAILoading(true)
+
+    try {
+      const models = await listOctoAIModels(token)
+      setOctoAIApiKey(token)
+      setOctoAIModels(models)
+      setOctoAISelectionText('all')
+      setOctoAISelectionCursor(3)
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      setErrorMessage(detail)
+    } finally {
+      setOctoAILoading(false)
+    }
+  }
+
+  function importSelectedOctoAIModels(): void {
+    if (!octoAIModels || octoAIModels.length === 0) {
+      setErrorMessage('Load OctoAI models before importing.')
+      return
+    }
+
+    const selected = parseOctoAIModelSelection(
+      octoAISelectionText,
+      octoAIModels.map(model => model.id),
+    )
+    if (selected.length === 0) {
+      setErrorMessage(
+        'Select OctoAI models with "all" or a comma-separated list like "1,3,5".',
+      )
+      return
+    }
+
+    const result = importProviderProfiles(
+      buildOctoAIProfileInputs(selected, octoAIApiKey),
+      { makeLastActive: true },
+    )
+    refreshProfiles()
+
+    const summary = `OctoAI import complete: ${result.imported.length} models (${result.created.length} created, ${result.updated.length} updated).`
+    setStatusMessage(summary)
+    setErrorMessage(undefined)
+
+    if (mode === 'first-run' && result.activeProfile) {
+      onDone({
+        action: 'saved',
+        activeProfileId: result.activeProfile.id,
+        message: summary,
+      })
+      return
+    }
+
+    resetOctoAIImportState()
+    returnToMenu()
+  }
+
   function closeWithCancelled(message: string): void {
     onDone({ action: 'cancelled', message })
   }
@@ -757,6 +851,11 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     setCursorOffset(nextDraft.name.length)
     setErrorMessage(undefined)
 
+    if (preset === 'ollama-cloud') {
+      setScreen('form')
+      return
+    }
+
     if (preset === 'ollama') {
       setOllamaSelection({ state: 'loading' })
       setScreen('select-ollama-model')
@@ -820,7 +919,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       onDone({
         action: 'saved',
         activeProfileId: saved.id,
-        message: `Provider configured: ${saved.name}`,
+        message: tf('provider.configured', {
+          name: saved.name,
+        }),
       })
       return
     }
@@ -836,9 +937,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       return (
         <Box flexDirection="column" gap={1}>
           <Text color="remember" bold>
-            Checking Ollama
+            {t('provider.ollamaCheckTitle')}
           </Text>
-          <Text dimColor>Looking for installed Ollama models...</Text>
+          <Text dimColor>{t('provider.ollamaLoading')}</Text>
         </Box>
       )
     }
@@ -847,20 +948,20 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       return (
         <Box flexDirection="column" gap={1}>
           <Text color="remember" bold>
-            Ollama setup
+            {t('provider.ollamaSetupTitle')}
           </Text>
           <Text dimColor>{ollamaSelection.message}</Text>
           <Select
             options={[
               {
                 value: 'manual',
-                label: 'Enter manually',
-                description: 'Fill in the base URL and model yourself',
+                label: t('provider.ollamaManualLabel'),
+                description: t('provider.ollamaManualDesc'),
               },
               {
                 value: 'back',
-                label: 'Back',
-                description: 'Choose another provider preset',
+                label: t('provider.back'),
+                description: t('provider.ollamaBackPresetDesc'),
               },
             ]}
             onChange={(value: string) => {
@@ -882,12 +983,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     return (
       <Box flexDirection="column" gap={1}>
         <Text color="remember" bold>
-          Choose an Ollama model
+          {t('provider.ollamaChooseTitle')}
         </Text>
-        <Text dimColor>
-          Pick one of the installed Ollama models to save into a local provider
-          profile.
-        </Text>
+        <Text dimColor>{t('provider.ollamaChooseHelp')}</Text>
         <Select
           options={ollamaSelection.options}
           defaultValue={ollamaSelection.defaultValue}
@@ -908,11 +1006,95 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     )
   }
 
+  function renderOctoAIImport(): React.ReactNode {
+    const visibleModels = octoAIModels?.slice(0, 20) ?? []
+
+    if (octoAILoading) {
+      return (
+        <Box flexDirection="column" gap={1}>
+          <Text color="remember" bold>
+            Import from OctoAI Hub
+          </Text>
+          <Text dimColor>Loading models from OctoAI…</Text>
+        </Box>
+      )
+    }
+
+    if (!octoAIModels) {
+      return (
+        <Box flexDirection="column" gap={1}>
+          <Text color="remember" bold>
+            Import from OctoAI Hub
+          </Text>
+          <Text dimColor>
+            Paste your HUB API key to fetch the model catalog from `https://octoai.lol/v1/models`.
+          </Text>
+          <Box flexDirection="row" gap={1}>
+            <Text>{figures.pointer}</Text>
+            <TextInput
+              value={octoAIApiKey}
+              onChange={setOctoAIApiKey}
+              onSubmit={value => {
+                void fetchOctoAIModels(value)
+              }}
+              focus={true}
+              showCursor={true}
+              placeholder="HUB API key…"
+              columns={80}
+              cursorOffset={octoAIApiKeyCursor}
+              onChangeCursorOffset={setOctoAIApiKeyCursor}
+            />
+          </Box>
+          <Text dimColor>Press Enter to load models.</Text>
+        </Box>
+      )
+    }
+
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Text color="remember" bold>
+          Import from OctoAI Hub
+        </Text>
+        <Text dimColor>
+          Loaded {octoAIModels.length} models. Type `all` or comma-separated numbers like
+          `1,3,5`.
+        </Text>
+        {visibleModels.map((model, index) => (
+          <Text key={model.id} dimColor>
+            {index + 1}. {model.id}
+          </Text>
+        ))}
+        {octoAIModels.length > visibleModels.length ? (
+          <Text dimColor>
+            ... and {octoAIModels.length - visibleModels.length} more models
+          </Text>
+        ) : null}
+        <Box flexDirection="row" gap={1}>
+          <Text>{figures.pointer}</Text>
+          <TextInput
+            value={octoAISelectionText}
+            onChange={setOctoAISelectionText}
+            onSubmit={() => {
+              importSelectedOctoAIModels()
+            }}
+            focus={true}
+            showCursor={true}
+            placeholder="all or 1,3,5…"
+            columns={80}
+            cursorOffset={octoAISelectionCursor}
+            onChangeCursorOffset={setOctoAISelectionCursor}
+          />
+        </Box>
+        <Text dimColor>Press Enter to import the selected models as provider profiles.</Text>
+      </Box>
+    )
+  }
+
   function handleFormSubmit(value: string): void {
     const trimmed = value.trim()
 
     if (!currentStep.optional && trimmed.length === 0) {
-      setErrorMessage(`${currentStep.label} is required.`)
+      setErrorMessage(`${currentStep.label} ${t('provider.form.requiredSuffix')}`)
       return
     }
 
@@ -924,9 +1106,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     setDraft(nextDraft)
     setErrorMessage(undefined)
 
-    if (formStepIndex < FORM_STEPS.length - 1) {
+    if (formStepIndex < formSteps.length - 1) {
       const nextIndex = formStepIndex + 1
-      const nextKey = FORM_STEPS[nextIndex]?.key ?? 'name'
+      const nextKey = formSteps[nextIndex]?.key ?? 'name'
       setFormStepIndex(nextIndex)
       setCursorOffset(nextDraft[nextKey].length)
       return
@@ -940,7 +1122,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
 
     if (formStepIndex > 0) {
       const nextIndex = formStepIndex - 1
-      const nextKey = FORM_STEPS[nextIndex]?.key ?? 'name'
+      const nextKey = formSteps[nextIndex]?.key ?? 'name'
       setFormStepIndex(nextIndex)
       setCursorOffset(draft[nextKey].length)
       return
@@ -959,113 +1141,74 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     isActive: screen === 'form',
   })
 
+  function handleBackFromOctoAIImport(): void {
+    setErrorMessage(undefined)
+    resetOctoAIImportState()
+    if (mode === 'first-run') {
+      setScreen('select-preset')
+      return
+    }
+    returnToMenu()
+  }
+
+  useKeybinding('confirm:no', handleBackFromOctoAIImport, {
+    context: 'Settings',
+    isActive: screen === 'octoai-import',
+  })
+
   function renderPresetSelection(): React.ReactNode {
     const canUseCodexOAuth = !isBareMode()
-    const options = [
+    function presetRow(v: string): OptionWithDescription<string> {
+      if (v === 'skip') {
+        return {
+          value: 'skip',
+          label: t('provider.skipForNow'),
+          description: t('provider.skipForNowDesc'),
+        }
+      }
+      const id = presetI18nId(v)
+      return {
+        value: v,
+        label: t(`provider.preset.${id}.label`),
+        description: t(`provider.preset.${id}.desc`),
+      }
+    }
+
+    const options: OptionWithDescription<string>[] = [
+      presetRow('anthropic'),
+      presetRow('ollama'),
+      presetRow('ollama-cloud'),
+      presetRow('openai'),
       {
-        value: 'anthropic',
-        label: 'Anthropic',
-        description: 'Native Claude API (x-api-key auth)',
+        value: 'octoai-import',
+        label: 'Import from OctoAI Hub',
+        description:
+          'Use a HUB API key to list OctoAI models and create provider profiles automatically.',
       },
-      {
-        value: 'ollama',
-        label: 'Ollama',
-        description: 'Local or remote Ollama endpoint',
-      },
-      {
-        value: 'openai',
-        label: 'OpenAI',
-        description: 'OpenAI API with API key',
-      },
-      ...(canUseCodexOAuth
-        ? [
-            {
-              value: 'codex-oauth',
-              label: 'Codex OAuth',
-              description:
-                'Sign in with ChatGPT in your browser and store Codex credentials securely',
-            },
-          ]
-        : []),
-      {
-        value: 'moonshotai',
-        label: 'Moonshot AI',
-        description: 'Kimi OpenAI-compatible endpoint',
-      },
-      {
-        value: 'deepseek',
-        label: 'DeepSeek',
-        description: 'DeepSeek OpenAI-compatible endpoint',
-      },
-      {
-        value: 'gemini',
-        label: 'Google Gemini',
-        description: 'Gemini OpenAI-compatible endpoint',
-      },
-      {
-        value: 'together',
-        label: 'Together AI',
-        description: 'Together chat/completions endpoint',
-      },
-      {
-        value: 'groq',
-        label: 'Groq',
-        description: 'Groq OpenAI-compatible endpoint',
-      },
-      {
-        value: 'mistral',
-        label: 'Mistral',
-        description: 'Mistral OpenAI-compatible endpoint',
-      },
-      {
-        value: 'azure-openai',
-        label: 'Azure OpenAI',
-        description: 'Azure OpenAI endpoint (model=deployment name)',
-      },
-      {
-        value: 'openrouter',
-        label: 'OpenRouter',
-        description: 'OpenRouter OpenAI-compatible endpoint',
-      },
-      {
-        value: 'lmstudio',
-        label: 'LM Studio',
-        description: 'Local LM Studio endpoint',
-      },
-      {
-        value: 'custom',
-        label: 'Custom',
-        description: 'Any OpenAI-compatible provider',
-      },
-      {
-        value: 'nvidia-nim',
-        label: 'NVIDIA NIM',
-        description: 'NVIDIA NIM endpoint',
-      },
-      {
-        value: 'minimax',
-        label: 'MiniMax',
-        description: 'MiniMax API endpoint',
-      },
-      ...(mode === 'first-run'
-        ? [
-            {
-              value: 'skip',
-              label: 'Skip for now',
-              description: 'Continue with current defaults',
-            },
-          ]
-        : []),
+      ...(canUseCodexOAuth ? [presetRow('codex-oauth')] : []),
+      presetRow('moonshotai'),
+      presetRow('deepseek'),
+      presetRow('gemini'),
+      presetRow('together'),
+      presetRow('groq'),
+      presetRow('mistral'),
+      presetRow('azure-openai'),
+      presetRow('openrouter'),
+      presetRow('lmstudio'),
+      presetRow('custom'),
+      presetRow('nvidia-nim'),
+      presetRow('minimax'),
+      ...(mode === 'first-run' ? [presetRow('skip')] : []),
     ]
 
     return (
       <Box flexDirection="column" gap={1}>
         <Text color="remember" bold>
-          {mode === 'first-run' ? 'Set up provider' : 'Choose provider preset'}
+          {mode === 'first-run'
+            ? t('provider.firstRunTitle')
+            : t('provider.choosePresetTitle')}
         </Text>
-        <Text dimColor>
-          Pick a preset, then confirm base URL, model, and API key.
-        </Text>
+        <Text dimColor>{t('provider.choosePresetHelp')}</Text>
         <Select
           options={options}
           onChange={(value: string) => {
@@ -1077,6 +1220,11 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
               setScreen('codex-oauth')
               return
             }
+            if (value === 'octoai-import') {
+              resetOctoAIImportState()
+              setScreen('octoai-import')
+              return
+            }
             startCreateFromPreset(value as ProviderPreset)
           }}
           onCancel={() => {
@@ -1086,7 +1234,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
             }
             returnToMenu()
           }}
-          visibleOptionCount={Math.min(13, options.length)}
+          visibleOptionCount={options.length}
         />
       </Box>
     )
@@ -1096,17 +1244,20 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     return (
       <Box flexDirection="column" gap={1}>
         <Text color="remember" bold>
-          {editingProfileId ? 'Edit provider profile' : 'Create provider profile'}
+          {editingProfileId
+            ? t('provider.formEditTitle')
+            : t('provider.formCreateTitle')}
         </Text>
         <Text dimColor>{currentStep.helpText}</Text>
         <Text dimColor>
-          Provider type:{' '}
+          {t('provider.formProviderTypeLabel')}{' '}
           {draftProvider === 'anthropic'
-            ? 'Anthropic native API'
-            : 'OpenAI-compatible API'}
+            ? t('provider.formProviderTypeAnthropic')
+            : t('provider.formProviderTypeOpenAI')}
         </Text>
         <Text dimColor>
-          Step {formStepIndex + 1} of {FORM_STEPS.length}: {currentStep.label}
+          {t('provider.formStepLabel')} {formStepIndex + 1} {t('provider.formOf')}{' '}
+          {formSteps.length}: {currentStep.label}
         </Text>
         <Box flexDirection="row" gap={1}>
           <Text>{figures.pointer}</Text>
@@ -1128,9 +1279,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
           />
         </Box>
         {errorMessage && <Text color="error">{errorMessage}</Text>}
-        <Text dimColor>
-          Press Enter to continue. Press Esc to go back.
-        </Text>
+        <Text dimColor>{t('provider.formPressEnter')}</Text>
       </Box>
     )
   }
@@ -1142,58 +1291,56 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     const options = [
       {
         value: 'add',
-        label: 'Add provider',
-        description: 'Create a new provider profile',
+        label: t('provider.menuAdd'),
+        description: t('provider.menuAddDesc'),
       },
       {
         value: 'activate',
-        label: 'Set active provider',
-        description: 'Switch the active provider profile',
+        label: t('provider.menuActivate'),
+        description: t('provider.menuActivateDesc'),
         disabled: !hasSelectableProviders,
       },
       {
         value: 'edit',
-        label: 'Edit provider',
-        description: 'Update URL, model, or key',
+        label: t('provider.menuEdit'),
+        description: t('provider.menuEditDesc'),
         disabled: !hasProfiles,
       },
       {
         value: 'delete',
-        label: 'Delete provider',
-        description: 'Remove a provider profile',
+        label: t('provider.menuDelete'),
+        description: t('provider.menuDeleteDesc'),
         disabled: !hasSelectableProviders,
       },
       ...(hasStoredCodexOAuthCredentials
         ? [
             {
               value: 'logout-codex-oauth',
-              label: 'Log out Codex OAuth',
-              description: 'Clear securely stored Codex OAuth credentials',
+              label: t('provider.menuLogoutCodex'),
+              description: t('provider.menuLogoutCodexDesc'),
             },
           ]
         : []),
       {
         value: 'done',
-        label: 'Done',
-        description: 'Return to chat',
+        label: t('provider.menuDone'),
+        description: t('provider.menuDoneDesc'),
       },
     ]
 
     return (
       <Box flexDirection="column" gap={1}>
         <Text color="remember" bold>
-          Provider manager
+          {t('provider.menuTitle')}
         </Text>
-        <Text dimColor>
-          Active profile controls base URL, model, and API key used by this session.
-        </Text>
+        <Text dimColor>{t('provider.menuIntro')}</Text>
         {statusMessage && <Text>{statusMessage}</Text>}
         <Box flexDirection="column">
           {profiles.length === 0 && !githubProviderAvailable ? (
             isGithubCredentialSourceResolved ? (
-              <Text dimColor>No provider profiles configured yet.</Text>
+              <Text dimColor>{t('provider.menuNoProfiles')}</Text>
             ) : (
-              <Text dimColor>Checking GitHub Models credentials...</Text>
+              <Text dimColor>{t('provider.menuCheckingGithub')}</Text>
             )
           ) : (
             <>
@@ -1302,7 +1449,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       value: profile.id,
       label:
         profile.id === activeProfileId
-          ? `${profile.name} (active)`
+          ? `${profile.name} ${t('provider.activeSuffix')}`
           : profile.name,
       description: `${profile.provider === 'anthropic' ? 'anthropic' : 'openai-compatible'} · ${profile.baseUrl} · ${profile.model}`,
     }))
@@ -1311,7 +1458,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       selectOptions.push({
         value: GITHUB_PROVIDER_ID,
         label: isGithubActive
-          ? `${GITHUB_PROVIDER_LABEL} (active)`
+          ? `${GITHUB_PROVIDER_LABEL} ${t('provider.activeSuffix')}`
           : GITHUB_PROVIDER_LABEL,
         description: `github-models · ${GITHUB_PROVIDER_DEFAULT_BASE_URL} · ${getGithubProviderModel()}`,
       })
@@ -1328,8 +1475,8 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
             options={[
               {
                 value: 'back',
-                label: 'Back',
-                description: 'Return to provider manager',
+                label: t('provider.back'),
+                description: t('provider.backDesc'),
               },
             ]}
             onChange={() => returnToMenu()}
@@ -1363,6 +1510,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       break
     case 'select-ollama-model':
       content = renderOllamaSelection()
+      break
+    case 'octoai-import':
+      content = renderOctoAIImport()
       break
     case 'codex-oauth':
       content = (
@@ -1445,8 +1595,8 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       break
     case 'select-active':
       content = renderProfileSelection(
-        'Set active provider',
-        'No providers available. Add one first.',
+        t('provider.selectActiveTitle'),
+        t('provider.emptyNoProviders'),
         profileId => {
           void activateSelectedProvider(profileId)
         },
@@ -1455,8 +1605,8 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       break
     case 'select-edit':
       content = renderProfileSelection(
-        'Edit provider',
-        'No providers available. Add one first.',
+        t('provider.selectEditTitle'),
+        t('provider.emptyNoProviders'),
         profileId => {
           startEditProfile(profileId)
         },
@@ -1464,8 +1614,8 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       break
     case 'select-delete':
       content = renderProfileSelection(
-        'Delete provider',
-        'No providers available. Add one first.',
+        t('provider.selectDeleteTitle'),
+        t('provider.emptyNoProviders'),
         profileId => {
           if (profileId === GITHUB_PROVIDER_ID) {
             const githubDeleteError = deleteGithubProvider()

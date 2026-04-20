@@ -7,6 +7,7 @@ import type { ConfigParseError } from '../utils/errors.js';
 import { getBaseRenderOptions } from '../utils/renderOptions.js';
 import { jsonStringify, writeFileSync_DEPRECATED } from '../utils/slowOperations.js';
 import type { ThemeName } from '../utils/theme.js';
+import { t, tf } from '../i18n/index.js';
 import { Select } from './CustomSelect/index.js';
 import { Dialog } from './design-system/Dialog.js';
 interface InvalidConfigHandlerProps {
@@ -48,7 +49,9 @@ function InvalidConfigDialog(t0) {
   const handleSelect = t1;
   let t2;
   if ($[3] !== filePath) {
-    t2 = <Text>The configuration file at <Text bold={true}>{filePath}</Text> contains invalid JSON.</Text>;
+    t2 = <Text>{tf('invalidConfig.invalidJson', {
+      filePath
+    })}</Text>;
     $[3] = filePath;
     $[4] = t2;
   } else {
@@ -73,7 +76,7 @@ function InvalidConfigDialog(t0) {
   }
   let t5;
   if ($[10] === Symbol.for("react.memo_cache_sentinel")) {
-    t5 = <Text bold={true}>Choose an option:</Text>;
+    t5 = <Text bold={true}>{t('invalidConfig.chooseOption')}</Text>;
     $[10] = t5;
   } else {
     t5 = $[10];
@@ -81,10 +84,10 @@ function InvalidConfigDialog(t0) {
   let t6;
   if ($[11] === Symbol.for("react.memo_cache_sentinel")) {
     t6 = [{
-      label: "Exit and fix manually",
+      label: t('invalidConfig.optionExit'),
       value: "exit"
     }, {
-      label: "Reset with default configuration",
+      label: t('invalidConfig.optionReset'),
       value: "reset"
     }];
     $[11] = t6;
@@ -102,7 +105,7 @@ function InvalidConfigDialog(t0) {
   }
   let t8;
   if ($[15] !== onExit || $[16] !== t4 || $[17] !== t7) {
-    t8 = <Dialog title="Configuration Error" color="error" onCancel={onExit}>{t4}{t7}</Dialog>;
+    t8 = <Dialog title={t('invalidConfig.title')} color="error" onCancel={onExit}>{t4}{t7}</Dialog>;
     $[15] = onExit;
     $[16] = t4;
     $[17] = t7;

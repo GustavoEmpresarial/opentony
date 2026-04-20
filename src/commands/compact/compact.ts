@@ -30,6 +30,7 @@ import {
   buildEffectiveSystemPrompt,
   type SystemPrompt,
 } from '../../utils/systemPrompt.js'
+import { t, tf } from '../../i18n/index.js'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const reactiveCompact = feature('REACTIVE_COMPACT')
@@ -46,7 +47,7 @@ export const call: LocalCommandCall = async (args, context) => {
   messages = getMessagesAfterCompactBoundary(messages)
 
   if (messages.length === 0) {
-    throw new Error('No messages to compact')
+    throw new Error(t('compact.errorNoMessages'))
   }
 
   const customInstructions = args.trim()
@@ -124,14 +125,14 @@ export const call: LocalCommandCall = async (args, context) => {
     }
   } catch (error) {
     if (abortController.signal.aborted) {
-      throw new Error('Compaction canceled.')
+      throw new Error(t('compact.errorCanceled'))
     } else if (hasExactErrorMessage(error, ERROR_MESSAGE_NOT_ENOUGH_MESSAGES)) {
       throw new Error(ERROR_MESSAGE_NOT_ENOUGH_MESSAGES)
     } else if (hasExactErrorMessage(error, ERROR_MESSAGE_INCOMPLETE_RESPONSE)) {
       throw new Error(ERROR_MESSAGE_INCOMPLETE_RESPONSE)
     } else {
       logError(error)
-      throw new Error(`Error during compaction: ${error}`)
+      throw new Error(tf('compact.errorDuringCompaction', { error }))
     }
   }
 }
@@ -148,7 +149,7 @@ async function compactViaReactive(
 }> {
   context.onCompactProgress?.({
     type: 'hooks_start',
-    hookType: 'pre_compact',
+    hookType: t('compact.progressHooksStart'),
   })
   context.setSDKStatus?.('compacting')
 
@@ -240,11 +241,11 @@ function buildDisplayText(
   const dimmed = [
     ...(context.options.verbose
       ? []
-      : [`(${expandShortcut} to see full summary)`]),
+      : [tf('compact.suffixFullSummary', { shortcut: expandShortcut })]),
     ...(userDisplayMessage ? [userDisplayMessage] : []),
     ...(upgradeMessage ? [upgradeMessage] : []),
   ]
-  return chalk.dim('Compacted ' + dimmed.join('\n'))
+  return chalk.dim(t('compact.prefix') + dimmed.join('\n'))
 }
 
 async function getCacheSharingParams(

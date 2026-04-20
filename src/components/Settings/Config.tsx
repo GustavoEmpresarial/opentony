@@ -17,7 +17,7 @@ import { logError } from '../../utils/log.js';
 import { logEvent, type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from 'src/services/analytics/index.js';
 import { isBridgeEnabled } from '../../bridge/bridgeEnabled.js';
 import { ThemePicker } from '../ThemePicker.js';
-import { useAppState, useSetAppState, useAppStateStore } from '../../state/AppState.js';
+import { useAppState, useSetAppState, useAppStateStore, type AppState } from '../../state/AppState.js';
 import { ModelPicker } from '../ModelPicker.js';
 import { modelDisplayString, isOpus1mMergeEnabled } from '../../utils/model/model.js';
 import { isBilledAsExtraUsage } from '../../utils/extraUsage.js';
@@ -36,6 +36,7 @@ import { useIsInsideModal } from '../../context/modalContext.js';
 import { SearchBox } from '../SearchBox.js';
 import { isSupportedTerminal, hasAccessToIDEExtensionDiffFeature } from '../../utils/ide.js';
 import { getInitialSettings, getSettingsForSource, updateSettingsForSource } from '../../utils/settings/settings.js';
+import { setUiLocale, t } from '../../i18n/index.js';
 import { getUserMsgOptIn, setUserMsgOptIn } from '../../bootstrap/state.js';
 import { DEFAULT_OUTPUT_STYLE_NAME } from 'src/constants/outputStyles.js';
 import { isEnvTruthy, isRunningOnHomespace } from 'src/utils/envUtils.js';
@@ -82,6 +83,21 @@ type Setting = (SettingBase & {
   type: 'managedEnum';
 });
 type SubMenu = 'Theme' | 'Model' | 'TeammateModel' | 'ExternalIncludes' | 'OutputStyle' | 'ChannelDowngrade' | 'Language' | 'EnableAutoUpdates';
+
+function tf(path: string, vars: Record<string, string>): string {
+  let s = t(path);
+  for (const [k, v] of Object.entries(vars)) {
+    s = s.split(`{${k}}`).join(v);
+  }
+  return s;
+}
+
+function themeColumnLabel(themeId: string): string {
+  const path = `settings.theme.${themeId}`;
+  const v = t(path);
+  return v === path ? themeId : v;
+}
+
 export function Config({
   onClose,
   context,
@@ -104,6 +120,7 @@ export function Config({
   const initialOutputStyle = React.useRef(currentOutputStyle);
   const [currentLanguage, setCurrentLanguage] = useState<string | undefined>(settingsData?.language);
   const initialLanguage = React.useRef(currentLanguage);
+
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [scrollOffset, setScrollOffset] = useState(0);
   const [isSearchMode, setIsSearchMode] = useState(true);
@@ -117,11 +134,11 @@ export function Config({
   // Fallback calc for standalone rendering (tests).
   const paneCap = contentHeight ?? Math.min(Math.floor(rows * 0.8), 30);
   const maxVisible = Math.max(5, paneCap - 10);
-  const mainLoopModel = useAppState(s => s.mainLoopModel);
-  const verbose = useAppState(s_0 => s_0.verbose);
-  const thinkingEnabled = useAppState(s_1 => s_1.thinkingEnabled);
-  const isFastMode = useAppState(s_2 => isFastModeEnabled() ? s_2.fastMode : false);
-  const promptSuggestionEnabled = useAppState(s_3 => s_3.promptSuggestionEnabled);
+  const mainLoopModel = useAppState((s: AppState) => s.mainLoopModel);
+  const verbose = useAppState((s_0: AppState) => s_0.verbose);
+  const thinkingEnabled = useAppState((s_1: AppState) => s_1.thinkingEnabled);
+  const isFastMode = useAppState((s_2: AppState) => isFastModeEnabled() ? s_2.fastMode : false);
+  const promptSuggestionEnabled = useAppState((s_3: AppState) => s_3.promptSuggestionEnabled);
   // Show auto in the default-mode dropdown when the user has opted in OR the
   // config is fully 'enabled' — even if currently circuit-broken ('disabled'),
   // an opted-in user should still see it in settings (it's a temporary state).
@@ -212,7 +229,9 @@ export function Config({
       mainLoopModelForSession: null
     }));
     setChanges(prev_0 => {
-      const valStr = modelDisplayString(value) + (isBilledAsExtraUsage(value, false, isOpus1mMergeEnabled()) ? ' · Billed as extra usage' : '');
+      const valStr =
+        modelDisplayString(value) +
+        (isBilledAsExtraUsage(value, false, isOpus1mMergeEnabled()) ? t('settings.billedExtra') : '');
       if ('model' in prev_0) {
         const {
           model,
@@ -265,7 +284,7 @@ export function Config({
   // Global settings
   {
     id: 'autoCompactEnabled',
-    label: 'Auto-compact',
+    label: t('settings.cfg.autoCompactEnabled'),
     value: globalConfig.autoCompactEnabled,
     type: 'boolean' as const,
     onChange(autoCompactEnabled: boolean) {
@@ -282,8 +301,14 @@ export function Config({
       });
     }
   }, {
+    id: 'language',
+    label: t('settings.responseLanguage'),
+    value: currentLanguage ?? t('settings.cfg.languageDefaultEnglish'),
+    type: 'managedEnum' as const,
+    onChange: () => {} // handled by LanguagePicker submenu
+  }, {
     id: 'spinnerTipsEnabled',
-    label: 'Show tips',
+    label: t('settings.cfg.spinnerTipsEnabled'),
     value: settingsData?.spinnerTipsEnabled ?? true,
     type: 'boolean' as const,
     onChange(spinnerTipsEnabled: boolean) {
@@ -301,7 +326,7 @@ export function Config({
     }
   }, {
     id: 'prefersReducedMotion',
-    label: 'Reduce motion',
+    label: t('settings.cfg.prefersReducedMotion'),
     value: settingsData?.prefersReducedMotion ?? false,
     type: 'boolean' as const,
     onChange(prefersReducedMotion: boolean) {
@@ -326,7 +351,7 @@ export function Config({
     }
   }, {
     id: 'thinkingEnabled',
-    label: 'Thinking mode',
+    label: t('settings.cfg.thinkingEnabled'),
     value: thinkingEnabled ?? true,
     type: 'boolean' as const,
     onChange(enabled: boolean) {
@@ -345,7 +370,9 @@ export function Config({
   // Fast mode toggle (internal-only, eliminated from external builds)
   ...(isFastModeEnabled() && isFastModeAvailable() ? [{
     id: 'fastMode',
-    label: `Fast mode (${FAST_MODE_MODEL_DISPLAY} only)`,
+    label: tf('settings.cfg.fastMode', {
+      model: FAST_MODE_MODEL_DISPLAY
+    }),
     value: !!isFastMode,
     type: 'boolean' as const,
     onChange(enabled_0: boolean) {
@@ -363,7 +390,7 @@ export function Config({
         setChanges(prev_8 => ({
           ...prev_8,
           model: getFastModeModel(),
-          'Fast mode': 'ON'
+          fastMode: true
         }));
       } else {
         setAppState(prev_9 => ({
@@ -372,13 +399,13 @@ export function Config({
         }));
         setChanges(prev_10 => ({
           ...prev_10,
-          'Fast mode': 'OFF'
+          fastMode: false
         }));
       }
     }
   }] : []), ...(getFeatureValue_CACHED_MAY_BE_STALE('tengu_chomp_inflection', false) ? [{
     id: 'promptSuggestionEnabled',
-    label: 'Prompt suggestions',
+    label: t('settings.cfg.promptSuggestionEnabled'),
     value: promptSuggestionEnabled,
     type: 'boolean' as const,
     onChange(enabled_1: boolean) {
@@ -392,9 +419,9 @@ export function Config({
     }
   }] : []),
   // Speculation toggle (internal-only)
-  ...("external" === 'ant' ? [{
+  ...(process.env.USER_TYPE === 'ant' ? [{
     id: 'speculationEnabled',
-    label: 'Speculative execution',
+    label: t('settings.cfg.speculationEnabled'),
     value: globalConfig.speculationEnabled ?? true,
     type: 'boolean' as const,
     onChange(enabled_2: boolean) {
@@ -415,7 +442,7 @@ export function Config({
     }
   }] : []), ...(isFileCheckpointingAvailable ? [{
     id: 'fileCheckpointingEnabled',
-    label: 'Rewind code (checkpoints)',
+    label: t('settings.cfg.fileCheckpointingEnabled'),
     value: globalConfig.fileCheckpointingEnabled,
     type: 'boolean' as const,
     onChange(enabled_3: boolean) {
@@ -433,13 +460,13 @@ export function Config({
     }
   }] : []), {
     id: 'verbose',
-    label: 'Verbose output',
+    label: t('settings.cfg.verbose'),
     value: verbose,
     type: 'boolean',
     onChange: onChangeVerbose
   }, {
     id: 'terminalProgressBarEnabled',
-    label: 'Terminal progress bar',
+    label: t('settings.cfg.terminalProgressBarEnabled'),
     value: globalConfig.terminalProgressBarEnabled,
     type: 'boolean' as const,
     onChange(terminalProgressBarEnabled: boolean) {
@@ -457,7 +484,7 @@ export function Config({
     }
   }, ...(getFeatureValue_CACHED_MAY_BE_STALE('tengu_terminal_sidebar', false) ? [{
     id: 'showStatusInTerminalTab',
-    label: 'Show status in terminal tab',
+    label: t('settings.cfg.showStatusInTerminalTab'),
     value: globalConfig.showStatusInTerminalTab ?? false,
     type: 'boolean' as const,
     onChange(showStatusInTerminalTab: boolean) {
@@ -475,7 +502,7 @@ export function Config({
     }
   }] : []), {
     id: 'showTurnDuration',
-    label: 'Show turn duration',
+    label: t('settings.cfg.showTurnDuration'),
     value: globalConfig.showTurnDuration,
     type: 'boolean' as const,
     onChange(showTurnDuration: boolean) {
@@ -493,7 +520,7 @@ export function Config({
     }
   }, {
     id: 'defaultPermissionMode',
-    label: 'Default permission mode',
+    label: t('settings.cfg.defaultPermissionMode'),
     value: settingsData?.permissions?.defaultMode || 'default',
     options: (() => {
       const priorityOrder: PermissionMode[] = ['default', 'plan'];
@@ -543,7 +570,7 @@ export function Config({
     }
   }, ...(feature('TRANSCRIPT_CLASSIFIER') && showAutoInDefaultModePicker ? [{
     id: 'useAutoModeDuringPlan',
-    label: 'Use auto mode during plan',
+    label: t('settings.cfg.useAutoModeDuringPlan'),
     value: (settingsData as {
       useAutoModeDuringPlan?: boolean;
     } | undefined)?.useAutoModeDuringPlan ?? true,
@@ -569,12 +596,12 @@ export function Config({
       });
       setChanges(prev_16 => ({
         ...prev_16,
-        'Use auto mode during plan': useAutoModeDuringPlan
+        useAutoModeDuringPlan
       }));
     }
   }] : []), {
     id: 'respectGitignore',
-    label: 'Respect .gitignore in file picker',
+    label: t('settings.cfg.respectGitignore'),
     value: globalConfig.respectGitignore,
     type: 'boolean' as const,
     onChange(respectGitignore: boolean) {
@@ -592,7 +619,7 @@ export function Config({
     }
   }, {
     id: 'copyFullResponse',
-    label: 'Always copy full response (skip /copy picker)',
+    label: t('settings.cfg.copyFullResponse'),
     value: globalConfig.copyFullResponse,
     type: 'boolean' as const,
     onChange(copyFullResponse: boolean) {
@@ -614,7 +641,7 @@ export function Config({
   // alt-screen mode). In inline mode the terminal emulator owns selection.
   ...(isFullscreenEnvEnabled() ? [{
     id: 'copyOnSelect',
-    label: 'Copy on select',
+    label: t('settings.cfg.copyOnSelect'),
     value: globalConfig.copyOnSelect ?? true,
     type: 'boolean' as const,
     onChange(copyOnSelect: boolean) {
@@ -633,7 +660,7 @@ export function Config({
     }
   }] : []), {
     id: 'flickerFreeMode',
-    label: 'Flicker-free mode',
+    label: t('settings.cfg.flickerFreeMode'),
     value: globalConfig.flickerFreeMode ?? (process.env.USER_TYPE === 'ant'),
     type: 'boolean' as const,
     onChange(flickerFreeMode: boolean) {
@@ -654,13 +681,13 @@ export function Config({
   // autoUpdates setting is hidden - use DISABLE_AUTOUPDATER env var to control
   autoUpdaterDisabledReason ? {
     id: 'autoUpdatesChannel',
-    label: 'Auto-update channel',
+    label: t('settings.cfg.autoUpdatesChannel'),
     value: 'disabled',
     type: 'managedEnum' as const,
     onChange() {}
   } : {
     id: 'autoUpdatesChannel',
-    label: 'Auto-update channel',
+    label: t('settings.cfg.autoUpdatesChannel'),
     value: settingsData?.autoUpdatesChannel ?? 'latest',
     type: 'managedEnum' as const,
     onChange() {
@@ -668,13 +695,13 @@ export function Config({
     }
   }, {
     id: 'theme',
-    label: 'Theme',
+    label: t('settings.cfg.theme'),
     value: themeSetting,
     type: 'managedEnum',
     onChange: setTheme
   }, {
     id: 'notifChannel',
-    label: feature('KAIROS') || feature('KAIROS_PUSH_NOTIFICATION') ? 'Local notifications' : 'Notifications',
+    label: feature('KAIROS') || feature('KAIROS_PUSH_NOTIFICATION') ? t('settings.cfg.notifChannelLocal') : t('settings.cfg.notifChannel'),
     value: globalConfig.preferredNotifChannel,
     options: ['auto', 'iterm2', 'terminal_bell', 'iterm2_with_bell', 'kitty', 'ghostty', 'notifications_disabled'],
     type: 'enum',
@@ -690,7 +717,7 @@ export function Config({
     }
   }, ...(feature('KAIROS') || feature('KAIROS_PUSH_NOTIFICATION') ? [{
     id: 'taskCompleteNotifEnabled',
-    label: 'Push when idle',
+    label: t('settings.cfg.taskCompleteNotifEnabled'),
     value: globalConfig.taskCompleteNotifEnabled ?? false,
     type: 'boolean' as const,
     onChange(taskCompleteNotifEnabled: boolean) {
@@ -705,7 +732,7 @@ export function Config({
     }
   }, {
     id: 'inputNeededNotifEnabled',
-    label: 'Push when input needed',
+    label: t('settings.cfg.inputNeededNotifEnabled'),
     value: globalConfig.inputNeededNotifEnabled ?? false,
     type: 'boolean' as const,
     onChange(inputNeededNotifEnabled: boolean) {
@@ -720,7 +747,7 @@ export function Config({
     }
   }, {
     id: 'agentPushNotifEnabled',
-    label: 'Push when Claude decides',
+    label: t('settings.cfg.agentPushNotifEnabled'),
     value: globalConfig.agentPushNotifEnabled ?? false,
     type: 'boolean' as const,
     onChange(agentPushNotifEnabled: boolean) {
@@ -735,13 +762,13 @@ export function Config({
     }
   }] : []), {
     id: 'outputStyle',
-    label: 'Output style',
+    label: t('settings.cfg.outputStyle'),
     value: currentOutputStyle,
     type: 'managedEnum' as const,
     onChange: () => {} // handled by OutputStylePicker submenu
   }, ...(showDefaultViewPicker ? [{
     id: 'defaultView',
-    label: 'What you see by default',
+    label: t('settings.cfg.defaultView'),
     // 'default' means the setting is unset — currently resolves to
     // transcript (main.tsx falls through when defaultView !== 'chat').
     // String() narrows the conditional-schema-spread union to string.
@@ -772,21 +799,15 @@ export function Config({
       setUserMsgOptIn(nextBrief);
       setChanges(prev_19 => ({
         ...prev_19,
-        'Default view': selected
+        defaultView: selected
       }));
       logEvent('tengu_default_view_setting_changed', {
         value: (defaultView ?? 'unset') as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
       });
     }
   }] : []), {
-    id: 'language',
-    label: 'Language',
-    value: currentLanguage ?? 'Default (English)',
-    type: 'managedEnum' as const,
-    onChange: () => {} // handled by LanguagePicker submenu
-  }, {
     id: 'editorMode',
-    label: 'Editor mode',
+    label: t('settings.cfg.editorMode'),
     // Convert 'emacs' to 'normal' for backward compatibility
     value: globalConfig.editorMode === 'emacs' ? 'normal' : globalConfig.editorMode || 'normal',
     options: ['normal', 'vim'],
@@ -807,7 +828,7 @@ export function Config({
     }
   }, {
     id: 'prStatusFooterEnabled',
-    label: 'Show PR status footer',
+    label: t('settings.cfg.prStatusFooterEnabled'),
     value: globalConfig.prStatusFooterEnabled ?? true,
     type: 'boolean' as const,
     onChange(enabled_4: boolean) {
@@ -828,13 +849,13 @@ export function Config({
     }
   }, {
     id: 'model',
-    label: 'Model',
-    value: mainLoopModel === null ? 'Default (recommended)' : mainLoopModel,
+    label: t('settings.cfg.model'),
+    value: mainLoopModel === null ? t('settings.cfg.modelDefaultRecommended') : mainLoopModel,
     type: 'managedEnum' as const,
     onChange: onChangeMainModelConfig
   }, ...(isConnectedToIde ? [{
     id: 'diffTool',
-    label: 'Diff tool',
+    label: t('settings.cfg.diffTool'),
     value: globalConfig.diffTool ?? 'auto',
     options: ['terminal', 'auto'],
     type: 'enum' as const,
@@ -854,7 +875,7 @@ export function Config({
     }
   }] : []), ...(!isSupportedTerminal() ? [{
     id: 'autoConnectIde',
-    label: 'Auto-connect to IDE (external terminal)',
+    label: t('settings.cfg.autoConnectIde'),
     value: globalConfig.autoConnectIde ?? false,
     type: 'boolean' as const,
     onChange(autoConnectIde: boolean) {
@@ -873,7 +894,7 @@ export function Config({
     }
   }] : []), ...(isSupportedTerminal() ? [{
     id: 'autoInstallIdeExtension',
-    label: 'Auto-install IDE extension',
+    label: t('settings.cfg.autoInstallIdeExtension'),
     value: globalConfig.autoInstallIdeExtension ?? true,
     type: 'boolean' as const,
     onChange(autoInstallIdeExtension: boolean) {
@@ -892,7 +913,7 @@ export function Config({
     }
   }] : []), {
     id: 'claudeInChromeDefaultEnabled',
-    label: 'Claude in Chrome enabled by default',
+    label: t('settings.cfg.claudeInChromeDefaultEnabled'),
     value: globalConfig.claudeInChromeDefaultEnabled ?? true,
     type: 'boolean' as const,
     onChange(enabled_5: boolean) {
@@ -912,7 +933,11 @@ export function Config({
   // Teammate mode (only shown when agent swarms are enabled)
   ...(isAgentSwarmsEnabled() ? (() => {
     const cliOverride = getCliTeammateModeOverride();
-    const label = cliOverride ? `Teammate mode [overridden: ${cliOverride}]` : 'Teammate mode';
+    const label = cliOverride
+      ? tf('settings.cfg.teammateModeOverridden', {
+          mode: cliOverride
+        })
+      : t('settings.cfg.teammateMode');
     return [{
       id: 'teammateMode',
       label,
@@ -939,7 +964,7 @@ export function Config({
       }
     }, {
       id: 'teammateDefaultModel',
-      label: 'Default teammate model',
+      label: t('settings.cfg.teammateDefaultModel'),
       value: teammateModelDisplayString(globalConfig.teammateDefaultModel),
       type: 'managedEnum' as const,
       onChange() {}
@@ -948,7 +973,7 @@ export function Config({
   // Remote at startup toggle — gated on build flag + GrowthBook + policy
   ...(feature('BRIDGE_MODE') && isBridgeEnabled() ? [{
     id: 'remoteControlAtStartup',
-    label: 'Enable Remote Control for all sessions',
+    label: t('settings.cfg.remoteControlAtStartup'),
     value: globalConfig.remoteControlAtStartup === undefined ? 'default' : String(globalConfig.remoteControlAtStartup),
     options: ['true', 'false', 'default'],
     type: 'enum' as const,
@@ -994,7 +1019,7 @@ export function Config({
     }
   }] : []), ...(shouldShowExternalIncludesToggle ? [{
     id: 'showExternalIncludesDialog',
-    label: 'External CLAUDE.md includes',
+    label: t('settings.cfg.showExternalIncludesDialog'),
     value: (() => {
       const projectConfig = getCurrentProjectConfig();
       if (projectConfig.hasClaudeMdExternalIncludesApproved) {
@@ -1010,12 +1035,12 @@ export function Config({
   }] : []), ...(process.env.ANTHROPIC_API_KEY && !isRunningOnHomespace() ? [{
     id: 'apiKey',
     label: <Text>
-                Use custom API key:{' '}
+                {t('settings.cfg.useCustomApiKey')}:{' '}
                 <Text bold>
                   {normalizeApiKeyForConfig(process.env.ANTHROPIC_API_KEY)}
                 </Text>
               </Text>,
-    searchText: 'Use custom API key',
+    searchText: t('settings.cfg.useCustomApiKey'),
     value: Boolean(process.env.ANTHROPIC_API_KEY && globalConfig.customApiKeyResponses?.approved?.includes(normalizeApiKeyForConfig(process.env.ANTHROPIC_API_KEY))),
     type: 'boolean' as const,
     onChange(useCustomKey: boolean) {
@@ -1069,7 +1094,11 @@ export function Config({
     const lowerQuery = searchQuery.toLowerCase();
     return settingsItems.filter(setting => {
       if (setting.id.toLowerCase().includes(lowerQuery)) return true;
-      const searchableText = 'searchText' in setting ? setting.searchText : setting.label;
+      const searchableText = 'searchText' in setting
+        ? setting.searchText
+        : typeof setting.label === 'string'
+          ? setting.label
+          : setting.id;
       return searchableText.toLowerCase().includes(lowerQuery);
     });
   }, [settingsItems, searchQuery]);
@@ -1109,84 +1138,175 @@ export function Config({
     if (showSubmenu !== null) {
       return;
     }
+    const summarizeChangeKey = (key: string): string => {
+      const path = `settings.summary.changeKey.${key}`;
+      const resolved = t(path);
+      return resolved === path ? key : resolved;
+    };
+    const fmtChangeVal = (key: string, value_2: unknown): string => {
+      if (key === 'defaultView') {
+        const v = String(value_2);
+        if (v === 'transcript') return t('settings.defaultView.transcript');
+        if (v === 'chat') return t('settings.defaultView.chat');
+        if (v === 'default') return t('settings.defaultView.default');
+        return v;
+      }
+      if (typeof value_2 === 'boolean') {
+        return value_2 ? t('settings.panel.boolTrue') : t('settings.panel.boolFalse');
+      }
+      return String(value_2);
+    };
     // Log any changes that were made
-    // TODO: Make these proper messages
     const formattedChanges: string[] = Object.entries(changes).map(([key, value_2]) => {
       logEvent('tengu_config_changed', {
         key: key as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
         value: value_2 as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
       });
-      return `Set ${key} to ${chalk.bold(value_2)}`;
+      const valueDisp = fmtChangeVal(key, value_2);
+      return tf('settings.summary.setTo', {
+        key: summarizeChangeKey(key),
+        value: chalk.bold(valueDisp)
+      });
     });
     // Check for API key changes
     // On homespace, ANTHROPIC_API_KEY is preserved in process.env for child
-    // processes but ignored by Claude Code itself (see auth.ts).
+    // processes but ignored by OpenTony itself (see auth.ts).
     const effectiveApiKey = isRunningOnHomespace() ? undefined : process.env.ANTHROPIC_API_KEY;
     const initialUsingCustomKey = Boolean(effectiveApiKey && initialConfig.current.customApiKeyResponses?.approved?.includes(normalizeApiKeyForConfig(effectiveApiKey)));
     const currentUsingCustomKey = Boolean(effectiveApiKey && globalConfig.customApiKeyResponses?.approved?.includes(normalizeApiKeyForConfig(effectiveApiKey)));
     if (initialUsingCustomKey !== currentUsingCustomKey) {
-      formattedChanges.push(`${currentUsingCustomKey ? 'Enabled' : 'Disabled'} custom API key`);
+      formattedChanges.push(
+        currentUsingCustomKey ? t('settings.summary.customKeyEnabled') : t('settings.summary.customKeyDisabled')
+      );
       logEvent('tengu_config_changed', {
         key: 'env.ANTHROPIC_API_KEY' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
         value: currentUsingCustomKey as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
       });
     }
     if (globalConfig.theme !== initialConfig.current.theme) {
-      formattedChanges.push(`Set theme to ${chalk.bold(globalConfig.theme)}`);
+      formattedChanges.push(
+        tf('settings.summary.theme', {
+          value: chalk.bold(themeColumnLabel(globalConfig.theme))
+        })
+      );
     }
     if (globalConfig.preferredNotifChannel !== initialConfig.current.preferredNotifChannel) {
-      formattedChanges.push(`Set notifications to ${chalk.bold(globalConfig.preferredNotifChannel)}`);
+      formattedChanges.push(
+        tf('settings.summary.notifications', {
+          value: chalk.bold(String(globalConfig.preferredNotifChannel))
+        })
+      );
     }
     if (currentOutputStyle !== initialOutputStyle.current) {
-      formattedChanges.push(`Set output style to ${chalk.bold(currentOutputStyle)}`);
+      formattedChanges.push(
+        tf('settings.summary.outputStyle', {
+          value: chalk.bold(currentOutputStyle)
+        })
+      );
     }
     if (currentLanguage !== initialLanguage.current) {
-      formattedChanges.push(`Set response language to ${chalk.bold(currentLanguage ?? 'Default (English)')}`);
+      formattedChanges.push(
+        tf('settings.summary.responseLanguage', {
+          value: chalk.bold(currentLanguage ?? t('settings.cfg.languageDefaultEnglish'))
+        })
+      );
     }
     if (globalConfig.editorMode !== initialConfig.current.editorMode) {
-      formattedChanges.push(`Set editor mode to ${chalk.bold(globalConfig.editorMode || 'emacs')}`);
+      const em = globalConfig.editorMode === 'emacs' ? 'normal' : globalConfig.editorMode || 'normal';
+      const path = `settings.editorMode.${em}`;
+      const label = t(path);
+      formattedChanges.push(
+        tf('settings.summary.editorMode', {
+          value: chalk.bold(label === path ? em : label)
+        })
+      );
     }
     if (globalConfig.diffTool !== initialConfig.current.diffTool) {
-      formattedChanges.push(`Set diff tool to ${chalk.bold(globalConfig.diffTool)}`);
+      const dt = globalConfig.diffTool ?? 'auto';
+      const path = `settings.diffTool.${dt}`;
+      const label = t(path);
+      formattedChanges.push(
+        tf('settings.summary.diffTool', {
+          value: chalk.bold(label === path ? dt : label)
+        })
+      );
     }
     if (globalConfig.autoConnectIde !== initialConfig.current.autoConnectIde) {
-      formattedChanges.push(`${globalConfig.autoConnectIde ? 'Enabled' : 'Disabled'} auto-connect to IDE`);
+      formattedChanges.push(
+        globalConfig.autoConnectIde ? t('settings.summary.autoConnectIdeOn') : t('settings.summary.autoConnectIdeOff')
+      );
     }
     if (globalConfig.autoInstallIdeExtension !== initialConfig.current.autoInstallIdeExtension) {
-      formattedChanges.push(`${globalConfig.autoInstallIdeExtension ? 'Enabled' : 'Disabled'} auto-install IDE extension`);
+      formattedChanges.push(
+        globalConfig.autoInstallIdeExtension
+          ? t('settings.summary.autoInstallIdeOn')
+          : t('settings.summary.autoInstallIdeOff')
+      );
     }
     if (globalConfig.autoCompactEnabled !== initialConfig.current.autoCompactEnabled) {
-      formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Enabled' : 'Disabled'} auto-compact`);
+      formattedChanges.push(
+        globalConfig.autoCompactEnabled ? t('settings.summary.autoCompactOn') : t('settings.summary.autoCompactOff')
+      );
     }
     if (globalConfig.respectGitignore !== initialConfig.current.respectGitignore) {
-      formattedChanges.push(`${globalConfig.respectGitignore ? 'Enabled' : 'Disabled'} respect .gitignore in file picker`);
+      formattedChanges.push(
+        globalConfig.respectGitignore ? t('settings.summary.respectGitignoreOn') : t('settings.summary.respectGitignoreOff')
+      );
     }
     if (globalConfig.copyFullResponse !== initialConfig.current.copyFullResponse) {
-      formattedChanges.push(`${globalConfig.copyFullResponse ? 'Enabled' : 'Disabled'} always copy full response`);
+      formattedChanges.push(
+        globalConfig.copyFullResponse ? t('settings.summary.copyFullResponseOn') : t('settings.summary.copyFullResponseOff')
+      );
     }
     if (globalConfig.copyOnSelect !== initialConfig.current.copyOnSelect) {
-      formattedChanges.push(`${globalConfig.copyOnSelect ? 'Enabled' : 'Disabled'} copy on select`);
+      formattedChanges.push(
+        globalConfig.copyOnSelect ? t('settings.summary.copyOnSelectOn') : t('settings.summary.copyOnSelectOff')
+      );
     }
     if (globalConfig.terminalProgressBarEnabled !== initialConfig.current.terminalProgressBarEnabled) {
-      formattedChanges.push(`${globalConfig.terminalProgressBarEnabled ? 'Enabled' : 'Disabled'} terminal progress bar`);
+      formattedChanges.push(
+        globalConfig.terminalProgressBarEnabled
+          ? t('settings.summary.terminalProgressBarOn')
+          : t('settings.summary.terminalProgressBarOff')
+      );
     }
     if (globalConfig.showStatusInTerminalTab !== initialConfig.current.showStatusInTerminalTab) {
-      formattedChanges.push(`${globalConfig.showStatusInTerminalTab ? 'Enabled' : 'Disabled'} terminal tab status`);
+      formattedChanges.push(
+        globalConfig.showStatusInTerminalTab
+          ? t('settings.summary.terminalTabStatusOn')
+          : t('settings.summary.terminalTabStatusOff')
+      );
     }
     if (globalConfig.showTurnDuration !== initialConfig.current.showTurnDuration) {
-      formattedChanges.push(`${globalConfig.showTurnDuration ? 'Enabled' : 'Disabled'} turn duration`);
+      formattedChanges.push(
+        globalConfig.showTurnDuration ? t('settings.summary.turnDurationOn') : t('settings.summary.turnDurationOff')
+      );
     }
     if (globalConfig.remoteControlAtStartup !== initialConfig.current.remoteControlAtStartup) {
-      const remoteLabel = globalConfig.remoteControlAtStartup === undefined ? 'Reset Remote Control to default' : `${globalConfig.remoteControlAtStartup ? 'Enabled' : 'Disabled'} Remote Control for all sessions`;
-      formattedChanges.push(remoteLabel);
+      if (globalConfig.remoteControlAtStartup === undefined) {
+        formattedChanges.push(t('settings.summary.remoteControlReset'));
+      } else {
+        formattedChanges.push(
+          tf('settings.summary.remoteControl', {
+            state: globalConfig.remoteControlAtStartup ? t('settings.summary.enabled') : t('settings.summary.disabled')
+          })
+        );
+      }
     }
     if (settingsData?.autoUpdatesChannel !== initialSettingsData.current?.autoUpdatesChannel) {
-      formattedChanges.push(`Set auto-update channel to ${chalk.bold(settingsData?.autoUpdatesChannel ?? 'latest')}`);
+      const ch = settingsData?.autoUpdatesChannel ?? 'latest';
+      const path = `settings.channel.${ch}`;
+      const label = t(path);
+      formattedChanges.push(
+        tf('settings.summary.autoUpdateChannel', {
+          value: chalk.bold(label === path ? ch : label)
+        })
+      );
     }
     if (formattedChanges.length > 0) {
       onClose(formattedChanges.join('\n'));
     } else {
-      onClose('Config dialog dismissed', {
+      onClose(t('settings.panel.dialogDismissed'), {
         display: 'system'
       });
     }
@@ -1276,7 +1396,7 @@ export function Config({
     if (isDirty.current) {
       revertChanges();
     }
-    onClose('Config dialog dismissed', {
+    onClose(t('settings.panel.dialogDismissed'), {
       display: 'system'
     });
   }, [showSubmenu, revertChanges, onClose]);
@@ -1288,8 +1408,8 @@ export function Config({
     context: 'Settings',
     isActive: showSubmenu === null && !isSearchMode && !headerFocused
   });
-  // Save-and-close fires on Enter only when not in search mode (Enter there
-  // exits search to the list — see the isSearchMode branch in handleKeyDown).
+  // Save-and-close fires on the configured shortcut (default: Ctrl+S)
+  // only when not in search mode.
   useKeybinding('settings:close', handleSaveAndClose, {
     context: 'Settings',
     isActive: showSubmenu === null && !isSearchMode && !headerFocused
@@ -1344,6 +1464,7 @@ export function Config({
           setShowSubmenu('Language');
           setTabsHidden(true);
           return;
+
       }
     }
     if (setting_0.id === 'autoUpdatesChannel') {
@@ -1480,13 +1601,13 @@ export function Config({
           <Box>
             <Text dimColor italic>
               <Byline>
-                <KeyboardShortcutHint shortcut="Enter" action="select" />
-                <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="cancel" />
+                <KeyboardShortcutHint shortcut="Enter" action={t('settings.shortcut.select')} />
+                <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description={t('settings.shortcut.descCancel')} />
               </Byline>
             </Text>
           </Box>
         </> : showSubmenu === 'Model' ? <>
-          <ModelPicker initial={mainLoopModel} onSelect={(model_0, _effort) => {
+          <ModelPicker initial={mainLoopModel} onSelect={(model_0: string | null, _effort: unknown) => {
         isDirty.current = true;
         onChangeMainModelConfig(model_0);
         setShowSubmenu(null);
@@ -1497,12 +1618,12 @@ export function Config({
       }} showFastModeNotice={isFastModeEnabled() ? isFastMode && isFastModeSupportedByModel(mainLoopModel) && isFastModeAvailable() : false} />
           <Text dimColor>
             <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="cancel" />
+              <KeyboardShortcutHint shortcut="Enter" action={t('settings.shortcut.confirm')} />
+              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description={t('settings.shortcut.descCancel')} />
             </Byline>
           </Text>
         </> : showSubmenu === 'TeammateModel' ? <>
-          <ModelPicker initial={globalConfig.teammateDefaultModel ?? null} skipSettingsWrite headerText="Default model for newly spawned teammates. The leader can override via the tool call's model parameter." onSelect={(model_1, _effort_0) => {
+          <ModelPicker initial={globalConfig.teammateDefaultModel ?? null} skipSettingsWrite headerText={t('settings.teammateModelHeader')} onSelect={(model_1: string | null, _effort_0: unknown) => {
         setShowSubmenu(null);
         setTabsHidden(false);
         // First-open-then-Enter from unset: picker highlights "Default"
@@ -1533,8 +1654,8 @@ export function Config({
       }} />
           <Text dimColor>
             <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="cancel" />
+              <KeyboardShortcutHint shortcut="Enter" action={t('settings.shortcut.confirm')} />
+              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description={t('settings.shortcut.descCancel')} />
             </Byline>
           </Text>
         </> : showSubmenu === 'ExternalIncludes' ? <>
@@ -1544,12 +1665,12 @@ export function Config({
       }} externalIncludes={getExternalClaudeMdIncludes(memoryFiles)} />
           <Text dimColor>
             <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="disable external includes" />
+              <KeyboardShortcutHint shortcut="Enter" action={t('settings.shortcut.confirm')} />
+              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description={t('settings.shortcut.descDisableExternalIncludes')} />
             </Byline>
           </Text>
         </> : showSubmenu === 'OutputStyle' ? <>
-          <OutputStylePicker initialStyle={currentOutputStyle} onComplete={style => {
+          <OutputStylePicker initialStyle={currentOutputStyle} onComplete={(style: string) => {
         isDirty.current = true;
         setCurrentOutputStyle(style ?? DEFAULT_OUTPUT_STYLE_NAME);
         setShowSubmenu(null);
@@ -1570,12 +1691,12 @@ export function Config({
       }} />
           <Text dimColor>
             <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="cancel" />
+              <KeyboardShortcutHint shortcut="Enter" action={t('settings.shortcut.confirm')} />
+              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description={t('settings.shortcut.descCancel')} />
             </Byline>
           </Text>
         </> : showSubmenu === 'Language' ? <>
-          <LanguagePicker initialLanguage={currentLanguage} onComplete={language => {
+          <LanguagePicker initialLanguage={currentLanguage} onComplete={(language: string | undefined) => {
         isDirty.current = true;
         setCurrentLanguage(language);
         setShowSubmenu(null);
@@ -1595,27 +1716,29 @@ export function Config({
       }} />
           <Text dimColor>
             <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="cancel" />
+              <KeyboardShortcutHint shortcut="Enter" action={t('settings.shortcut.confirm')} />
+              <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description={t('settings.shortcut.descCancel')} />
             </Byline>
           </Text>
-        </> : showSubmenu === 'EnableAutoUpdates' ? <Dialog title="Enable Auto-Updates" onCancel={() => {
+
+        </> : showSubmenu === 'EnableAutoUpdates' ? <Dialog title={t('settings.enableAutoUpdates.title')} onCancel={() => {
       setShowSubmenu(null);
       setTabsHidden(false);
     }} hideBorder hideInputGuide>
           {autoUpdaterDisabledReason?.type !== 'config' ? <>
               <Text>
-                {autoUpdaterDisabledReason?.type === 'env' ? 'Auto-updates are controlled by an environment variable and cannot be changed here.' : 'Auto-updates are disabled in development builds.'}
+                {autoUpdaterDisabledReason?.type === 'env' ? t('settings.enableAutoUpdates.bodyEnv') : t('settings.enableAutoUpdates.bodyDev')}
               </Text>
               {autoUpdaterDisabledReason?.type === 'env' && <Text dimColor>
-                  Unset {autoUpdaterDisabledReason.envVar} to re-enable
-                  auto-updates.
+                  {tf('settings.enableAutoUpdates.unsetHint', {
+              envVar: autoUpdaterDisabledReason.envVar
+            })}
                 </Text>}
             </> : <Select options={[{
-        label: 'Enable with latest channel',
+        label: t('settings.enableAutoUpdates.optionLatest'),
         value: 'latest'
       }, {
-        label: 'Enable with stable channel',
+        label: t('settings.enableAutoUpdates.optionStable'),
         value: 'stable'
       }]} onChange={(channel: string) => {
         isDirty.current = true;
@@ -1671,13 +1794,17 @@ export function Config({
         minimum_version_set: choice === 'stay'
       });
     }} /> : <Box flexDirection="column" gap={1} marginY={insideModal ? undefined : 1}>
-          <SearchBox query={searchQuery} isFocused={isSearchMode && !headerFocused} isTerminalFocused={isTerminalFocused} cursorOffset={searchCursorOffset} placeholder="Search settings…" />
+          <SearchBox query={searchQuery} isFocused={isSearchMode && !headerFocused} isTerminalFocused={isTerminalFocused} cursorOffset={searchCursorOffset} placeholder={t('settings.panel.searchPlaceholder')} />
           <Box flexDirection="column">
             {filteredSettingsItems.length === 0 ? <Text dimColor italic>
-                No settings match &quot;{searchQuery}&quot;
+                {tf('settings.panel.noMatch', {
+                  query: searchQuery
+                })}
               </Text> : <>
                 {scrollOffset > 0 && <Text dimColor>
-                    {figures.arrowUp} {scrollOffset} more above
+                    {figures.arrowUp} {tf('settings.panel.scrollMoreAbove', {
+                      n: String(scrollOffset)
+                    })}
                   </Text>}
                 {filteredSettingsItems.slice(scrollOffset, scrollOffset + maxVisible).map((setting_2, i) => {
             const actualIndex = scrollOffset + i;
@@ -1693,30 +1820,63 @@ export function Config({
                           <Box key={isSelected ? 'selected' : 'unselected'}>
                             {setting_2.type === 'boolean' ? <>
                                 <Text color={isSelected ? 'suggestion' : undefined}>
-                                  {setting_2.value.toString()}
+                                  {setting_2.value ? t('settings.panel.boolTrue') : t('settings.panel.boolFalse')}
                                 </Text>
                                 {showThinkingWarning && setting_2.id === 'thinkingEnabled' && <Text color="warning">
                                       {' '}
-                                      Changing thinking mode mid-conversation
-                                      will increase latency and may reduce
-                                      quality.
+                                      {t('settings.panel.thinkingWarning')}
                                     </Text>}
                               </> : setting_2.id === 'theme' ? <Text color={isSelected ? 'suggestion' : undefined}>
-                                {THEME_LABELS[setting_2.value.toString()] ?? setting_2.value.toString()}
+                                {themeColumnLabel(setting_2.value.toString())}
                               </Text> : setting_2.id === 'notifChannel' ? <Text color={isSelected ? 'suggestion' : undefined}>
                                 <NotifChannelLabel value={setting_2.value.toString()} />
                               </Text> : setting_2.id === 'defaultPermissionMode' ? <Text color={isSelected ? 'suggestion' : undefined}>
                                 {permissionModeTitle(setting_2.value as PermissionMode)}
+                              </Text> : setting_2.id === 'defaultView' ? <Text color={isSelected ? 'suggestion' : undefined}>
+                                {(() => {
+                          const v = setting_2.value.toString();
+                          const path = `settings.defaultView.${v}`;
+                          const label = t(path);
+                          return label === path ? v : label;
+                        })()}
+                              </Text> : setting_2.id === 'remoteControlAtStartup' ? <Text color={isSelected ? 'suggestion' : undefined}>
+                                {(() => {
+                          const v = setting_2.value.toString();
+                          const path = `settings.remoteStartup.${v}`;
+                          const label = t(path);
+                          return label === path ? v : label;
+                        })()}
+                              </Text> : setting_2.id === 'editorMode' ? <Text color={isSelected ? 'suggestion' : undefined}>
+                                {(() => {
+                          const v = setting_2.value.toString();
+                          const path = `settings.editorMode.${v}`;
+                          const label = t(path);
+                          return label === path ? v : label;
+                        })()}
+                              </Text> : setting_2.id === 'diffTool' ? <Text color={isSelected ? 'suggestion' : undefined}>
+                                {(() => {
+                          const v = setting_2.value.toString();
+                          const path = `settings.diffTool.${v}`;
+                          const label = t(path);
+                          return label === path ? v : label;
+                        })()}
                               </Text> : setting_2.id === 'autoUpdatesChannel' && autoUpdaterDisabledReason ? <Box flexDirection="column">
                                 <Text color={isSelected ? 'suggestion' : undefined}>
-                                  disabled
+                                  {t('settings.panel.autoUpdatesDisabled')}
                                 </Text>
                                 <Text dimColor>
                                   (
                                   {formatAutoUpdaterDisabledReason(autoUpdaterDisabledReason)}
                                   )
                                 </Text>
-                              </Box> : <Text color={isSelected ? 'suggestion' : undefined}>
+                              </Box> : setting_2.id === 'autoUpdatesChannel' ? <Text color={isSelected ? 'suggestion' : undefined}>
+                                {(() => {
+                          const v = setting_2.value.toString();
+                          const path = `settings.channel.${v}`;
+                          const label = t(path);
+                          return label === path ? v : label;
+                        })()}
+                              </Text> : <Text color={isSelected ? 'suggestion' : undefined}>
                                 {setting_2.value.toString()}
                               </Text>}
                           </Box>
@@ -1725,30 +1885,31 @@ export function Config({
           })}
                 {scrollOffset + maxVisible < filteredSettingsItems.length && <Text dimColor>
                     {figures.arrowDown}{' '}
-                    {filteredSettingsItems.length - scrollOffset - maxVisible}{' '}
-                    more below
+                    {tf('settings.panel.scrollMoreBelow', {
+                n: String(filteredSettingsItems.length - scrollOffset - maxVisible)
+              })}
                   </Text>}
               </>}
           </Box>
           {headerFocused ? <Text dimColor>
               <Byline>
-                <KeyboardShortcutHint shortcut="←/→ tab" action="switch" />
-                <KeyboardShortcutHint shortcut="↓" action="return" />
-                <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="close" />
+                <KeyboardShortcutHint shortcut="←/→ tab" action={t('settings.shortcut.switch')} />
+                <KeyboardShortcutHint shortcut="↓" action={t('settings.shortcut.return')} />
+                <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description={t('settings.shortcut.descClose')} />
               </Byline>
             </Text> : isSearchMode ? <Text dimColor>
               <Byline>
-                <Text>Type to filter</Text>
-                <KeyboardShortcutHint shortcut="Enter/↓" action="select" />
-                <KeyboardShortcutHint shortcut="↑" action="tabs" />
-                <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="clear" />
+                <Text>{t('settings.panel.typeToFilter')}</Text>
+                <KeyboardShortcutHint shortcut="Enter/↓" action={t('settings.shortcut.select')} />
+                <KeyboardShortcutHint shortcut="↑" action={t('settings.shortcut.tabs')} />
+                <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description={t('settings.shortcut.descClear')} />
               </Byline>
             </Text> : <Text dimColor>
               <Byline>
-                <ConfigurableShortcutHint action="select:accept" context="Settings" fallback="Space" description="change" />
-                <ConfigurableShortcutHint action="settings:close" context="Settings" fallback="Enter" description="save" />
-                <ConfigurableShortcutHint action="settings:search" context="Settings" fallback="/" description="search" />
-                <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="cancel" />
+                <ConfigurableShortcutHint action="select:accept" context="Settings" fallback="Enter/Space" description={t('settings.shortcut.descChange')} />
+                <ConfigurableShortcutHint action="settings:close" context="Settings" fallback="Ctrl+S" description={t('settings.shortcut.descSave')} />
+                <ConfigurableShortcutHint action="settings:search" context="Settings" fallback="/" description={t('settings.shortcut.descSearch')} />
+                <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description={t('settings.shortcut.descCancel')} />
               </Byline>
             </Text>}
         </Box>}
@@ -1758,19 +1919,10 @@ function teammateModelDisplayString(value: string | null | undefined): string {
   if (value === undefined) {
     return modelDisplayString(getHardcodedTeammateModelFallback());
   }
-  if (value === null) return "Default (leader's model)";
+  if (value === null) return t('settings.cfg.teammateModelLeaderDefault');
   return modelDisplayString(value);
 }
-const THEME_LABELS: Record<string, string> = {
-  auto: 'Auto (match terminal)',
-  dark: 'Dark mode',
-  light: 'Light mode',
-  'dark-daltonized': 'Dark mode (colorblind-friendly)',
-  'light-daltonized': 'Light mode (colorblind-friendly)',
-  'dark-ansi': 'Dark mode (ANSI colors only)',
-  'light-ansi': 'Light mode (ANSI colors only)'
-};
-function NotifChannelLabel(t0) {
+function NotifChannelLabel(t0: { value: string }) {
   const $ = _c(4);
   const {
     value
@@ -1778,7 +1930,7 @@ function NotifChannelLabel(t0) {
   switch (value) {
     case "auto":
       {
-        return "Auto";
+        return t('settings.notif.auto');
       }
     case "iterm2":
       {
@@ -1795,7 +1947,7 @@ function NotifChannelLabel(t0) {
       {
         let t1;
         if ($[1] === Symbol.for("react.memo_cache_sentinel")) {
-          t1 = <Text>Terminal Bell <Text dimColor={true}>(\a)</Text></Text>;
+          t1 = <Text>{t('settings.notif.terminalBell')} <Text dimColor={true}>(\a)</Text></Text>;
           $[1] = t1;
         } else {
           t1 = $[1];
@@ -1826,11 +1978,11 @@ function NotifChannelLabel(t0) {
       }
     case "iterm2_with_bell":
       {
-        return "iTerm2 w/ Bell";
+        return t('settings.notif.iterm2WithBell');
       }
     case "notifications_disabled":
       {
-        return "Disabled";
+        return t('settings.notif.disabled');
       }
     default:
       {

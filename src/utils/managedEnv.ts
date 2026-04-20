@@ -8,7 +8,10 @@ import {
 } from './managedEnvConstants.js'
 import { clearMTLSCache } from './mtls.js'
 import { clearProxyCache, configureGlobalAgents } from './proxy.js'
-import { applyActiveProviderProfileFromConfig } from './providerProfiles.js'
+import {
+  applyActiveProviderProfileFromConfig,
+  hydrateProviderProfilesFromProjectSqlite,
+} from './providerProfiles.js'
 import { isSettingSourceEnabled } from './settings/constants.js'
 import {
   getSettings_DEPRECATED,
@@ -123,6 +126,10 @@ const TRUSTED_SETTING_SOURCES = [
  * fully established via applyConfigEnvironmentVariables().
  */
 export function applySafeConfigEnvironmentVariables(): void {
+  console.log(`[opentony] applySafeConfigEnvironmentVariables: starting safe config application`)
+  
+  hydrateProviderProfilesFromProjectSqlite()
+
   // Capture CCD spawn-env keys before any settings.env is applied (once).
   if (ccdSpawnEnvKeys === undefined) {
     ccdSpawnEnvKeys =
@@ -131,10 +138,13 @@ export function applySafeConfigEnvironmentVariables(): void {
         : null
   }
 
+  const globalConfig = getGlobalConfig()
+  console.log(`[opentony] applySafeConfigEnvironmentVariables: global config loaded with ${globalConfig.providerProfiles?.length ?? 0} profiles`)
+
   // Global config (~/.claude.json) is user-controlled. In CCD mode,
   // filterSettingsEnv strips keys that were in the spawn env snapshot so
   // the desktop host's operational vars (OTEL, etc.) are not overridden.
-  Object.assign(process.env, filterSettingsEnv(getGlobalConfig().env))
+  Object.assign(process.env, filterSettingsEnv(globalConfig.env))
 
   // Apply ALL env vars from trusted setting sources, policySettings last.
   // Gate on isSettingSourceEnabled so SDK settingSources: [] (isolation mode)
@@ -190,7 +200,14 @@ export function applySafeConfigEnvironmentVariables(): void {
  * dangerous environment variables such as LD_PRELOAD, PATH, etc.
  */
 export function applyConfigEnvironmentVariables(): void {
-  Object.assign(process.env, filterSettingsEnv(getGlobalConfig().env))
+  console.log(`[opentony] applyConfigEnvironmentVariables: starting config application`)
+  
+  hydrateProviderProfilesFromProjectSqlite()
+
+  const globalConfig = getGlobalConfig()
+  console.log(`[opentony] applyConfigEnvironmentVariables: global config loaded with ${globalConfig.providerProfiles?.length ?? 0} profiles`)
+
+  Object.assign(process.env, filterSettingsEnv(globalConfig.env))
 
   Object.assign(process.env, filterSettingsEnv(getSettings_DEPRECATED()?.env))
 

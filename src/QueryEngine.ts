@@ -30,8 +30,6 @@ import {
   getTotalCost,
 } from './cost-tracker.js'
 import type { CanUseToolFn } from './hooks/useCanUseTool.js'
-import { loadMemoryPrompt } from './memdir/memdir.js'
-import { hasAutoMemPathOverride } from './memdir/paths.js'
 import { query } from './query.js'
 import { categorizeRetryableAPIError } from './services/api/errors.js'
 import type { MCPServerConnection } from './services/mcp/types.js'
@@ -42,8 +40,6 @@ import { SYNTHETIC_OUTPUT_TOOL_NAME } from './tools/SyntheticOutputTool/Syntheti
 import type { Message } from './types/message.js'
 import type { OrphanedPermission } from './types/textInputTypes.js'
 import { createAbortController } from './utils/abortController.js'
-import type { AttributionState } from './utils/commitAttribution.js'
-import { getGlobalConfig } from './utils/config.js'
 import { getCwd } from './utils/cwd.js'
 import { isBareMode, isEnvTruthy } from './utils/envUtils.js'
 import { logForDebugging } from './utils/debug.js'
@@ -61,27 +57,22 @@ import { headlessProfilerCheckpoint } from './utils/headlessProfiler.js'
 import { registerStructuredOutputEnforcement } from './utils/hooks/hookHelpers.js'
 import { getInMemoryErrors } from './utils/log.js'
 import { countToolCalls, SYNTHETIC_MESSAGES } from './utils/messages.js'
-import {
-  getMainLoopModel,
-  parseUserSpecifiedModel,
-} from './utils/model/model.js'
 import { loadAllPluginsCacheOnly } from './utils/plugins/pluginLoader.js'
 import {
   type ProcessUserInputContext,
   processUserInput,
 } from './utils/processUserInput/processUserInput.js'
-import { fetchSystemPromptParts } from './utils/queryContext.js'
+import {
+  buildQueryEngineSystemPromptState,
+  createQueryEngineProcessUserInputContext,
+  createQueryEngineStateUpdaters,
+} from './utils/queryEngineContext.js'
 import { setCwd } from './utils/Shell.js'
 import {
   flushSessionStorage,
   recordTranscript,
 } from './utils/sessionStorage.js'
-import { asSystemPrompt } from './utils/systemPromptType.js'
-import { resolveThemeSetting } from './utils/systemTheme.js'
-import {
-  shouldEnableThinkingByDefault,
-  type ThinkingConfig,
-} from './utils/thinking.js'
+import { type ThinkingConfig } from './utils/thinking.js'
 
 // Lazy: MessageSelector.tsx pulls React/ink; only needed for message filtering at query time
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -97,10 +88,6 @@ import {
   buildSystemInitMessage,
   sdkCompatToolName,
 } from './utils/messages/systemInit.js'
-import {
-  getScratchpadDir,
-  isScratchpadEnabled,
-} from './utils/permissions/filesystem.js'
 /* eslint-enable @typescript-eslint/no-require-imports */
 import {
   handleOrphanedPermission,
@@ -272,58 +259,27 @@ export class QueryEngine {
     }
 
     const initialAppState = getAppState()
-    const initialMainLoopModel = userSpecifiedModel
-      ? parseUserSpecifiedModel(userSpecifiedModel)
-      : getMainLoopModel()
-
-    const initialThinkingConfig: ThinkingConfig = thinkingConfig
-      ? thinkingConfig
-      : shouldEnableThinkingByDefault() !== false
-        ? { type: 'adaptive' }
-        : { type: 'disabled' }
+    const { updateFileHistoryState, updateAttributionState } =
+      createQueryEngineStateUpdaters(setAppState)
 
     headlessProfilerCheckpoint('before_getSystemPrompt')
-    // Narrow once so TS tracks the type through the conditionals below.
-    const customPrompt =
-      typeof customSystemPrompt === 'string' ? customSystemPrompt : undefined
     const {
-      defaultSystemPrompt,
-      userContext: baseUserContext,
+      initialMainLoopModel,
+      initialThinkingConfig,
+      systemPrompt,
       systemContext,
-    } = await fetchSystemPromptParts({
+      userContext,
+    } = await buildQueryEngineSystemPromptState({
       tools,
-      mainLoopModel: initialMainLoopModel,
-      additionalWorkingDirectories: Array.from(
-        initialAppState.toolPermissionContext.additionalWorkingDirectories.keys(),
-      ),
       mcpClients,
-      customSystemPrompt: customPrompt,
+      getAppState,
+      userSpecifiedModel,
+      thinkingConfig,
+      customSystemPrompt,
+      appendSystemPrompt,
+      getCoordinatorUserContext,
     })
     headlessProfilerCheckpoint('after_getSystemPrompt')
-    const userContext = {
-      ...baseUserContext,
-      ...getCoordinatorUserContext(
-        mcpClients,
-        isScratchpadEnabled() ? getScratchpadDir() : undefined,
-      ),
-    }
-
-    // When an SDK caller provides a custom system prompt AND has set
-    // CLAUDE_COWORK_MEMORY_PATH_OVERRIDE, inject the memory-mechanics prompt.
-    // The env var is an explicit opt-in signal — the caller has wired up
-    // a memory directory and needs Claude to know how to use it (which
-    // Write/Edit tools to call, MEMORY.md filename, loading semantics).
-    // The caller can layer their own policy text via appendSystemPrompt.
-    const memoryMechanicsPrompt =
-      customPrompt !== undefined && hasAutoMemPathOverride()
-        ? await loadMemoryPrompt()
-        : null
-
-    const systemPrompt = asSystemPrompt([
-      ...(customPrompt !== undefined ? [customPrompt] : defaultSystemPrompt),
-      ...(memoryMechanicsPrompt ? [memoryMechanicsPrompt] : []),
-      ...(appendSystemPrompt ? [appendSystemPrompt] : []),
-    ])
 
     // Register function hook for structured output enforcement
     const hasStructuredOutputTool = tools.some(t =>
@@ -333,67 +289,36 @@ export class QueryEngine {
       registerStructuredOutputEnforcement(setAppState, getSessionId())
     }
 
-    let processUserInputContext: ProcessUserInputContext = {
-      messages: this.mutableMessages,
-      // Slash commands that mutate the message array (e.g. /force-snip)
-      // call setMessages(fn).  In interactive mode this writes back to
-      // AppState; in print mode we write back to mutableMessages so the
-      // rest of the query loop (push at :389, snapshot at :392) sees
-      // the result.  The second processUserInputContext below (after
-      // slash-command processing) keeps the no-op — nothing else calls
-      // setMessages past that point.
-      setMessages: fn => {
-        this.mutableMessages = fn(this.mutableMessages)
-      },
-      onChangeAPIKey: () => {},
-      handleElicitation: this.config.handleElicitation,
-      options: {
+    let processUserInputContext: ProcessUserInputContext =
+      createQueryEngineProcessUserInputContext({
+        messages: this.mutableMessages,
+        // Slash commands that mutate the message array (e.g. /force-snip)
+        // call setMessages(fn). In print mode we write back to mutableMessages
+        // so the rest of the query loop sees the result.
+        setMessages: fn => {
+          this.mutableMessages = fn(this.mutableMessages)
+        },
         commands,
-        debug: false, // we use stdout, so don't want to clobber it
         tools,
         verbose,
         mainLoopModel: initialMainLoopModel,
         thinkingConfig: initialThinkingConfig,
         mcpClients,
-        mcpResources: {},
-        ideInstallationStatus: null,
-        isNonInteractiveSession: true,
         customSystemPrompt,
         appendSystemPrompt,
-        agentDefinitions: { activeAgents: agents, allAgents: [] },
-        theme: resolveThemeSetting(getGlobalConfig().theme),
+        agents,
         maxBudgetUsd,
-      },
-      getAppState,
-      setAppState,
-      abortController: this.abortController,
-      readFileState: this.readFileState,
-      nestedMemoryAttachmentTriggers: new Set<string>(),
-      loadedNestedMemoryPaths: this.loadedNestedMemoryPaths,
-      dynamicSkillDirTriggers: new Set<string>(),
-      discoveredSkillNames: this.discoveredSkillNames,
-      setInProgressToolUseIDs: () => {},
-      setResponseLength: () => {},
-      updateFileHistoryState: (
-        updater: (prev: FileHistoryState) => FileHistoryState,
-      ) => {
-        setAppState(prev => {
-          const updated = updater(prev.fileHistory)
-          if (updated === prev.fileHistory) return prev
-          return { ...prev, fileHistory: updated }
-        })
-      },
-      updateAttributionState: (
-        updater: (prev: AttributionState) => AttributionState,
-      ) => {
-        setAppState(prev => {
-          const updated = updater(prev.attribution)
-          if (updated === prev.attribution) return prev
-          return { ...prev, attribution: updated }
-        })
-      },
-      setSDKStatus,
-    }
+        getAppState,
+        setAppState,
+        abortController: this.abortController,
+        readFileState: this.readFileState,
+        loadedNestedMemoryPaths: this.loadedNestedMemoryPaths,
+        discoveredSkillNames: this.discoveredSkillNames,
+        handleElicitation: this.config.handleElicitation,
+        updateFileHistoryState,
+        updateAttributionState,
+        setSDKStatus,
+      })
 
     // Handle orphaned permission (only once per engine lifetime)
     if (orphanedPermission && !this.hasHandledOrphanedPermission) {
@@ -490,42 +415,30 @@ export class QueryEngine {
 
     // Recreate after processing the prompt to pick up updated messages and
     // model (from slash commands).
-    processUserInputContext = {
+    processUserInputContext = createQueryEngineProcessUserInputContext({
       messages,
       setMessages: () => {},
-      onChangeAPIKey: () => {},
-      handleElicitation: this.config.handleElicitation,
-      options: {
-        commands,
-        debug: false,
-        tools,
-        verbose,
-        mainLoopModel,
-        thinkingConfig: initialThinkingConfig,
-        mcpClients,
-        mcpResources: {},
-        ideInstallationStatus: null,
-        isNonInteractiveSession: true,
-        customSystemPrompt,
-        appendSystemPrompt,
-        theme: resolveThemeSetting(getGlobalConfig().theme),
-        agentDefinitions: { activeAgents: agents, allAgents: [] },
-        maxBudgetUsd,
-      },
+      commands,
+      tools,
+      verbose,
+      mainLoopModel,
+      thinkingConfig: initialThinkingConfig,
+      mcpClients,
+      customSystemPrompt,
+      appendSystemPrompt,
+      agents,
+      maxBudgetUsd,
       getAppState,
       setAppState,
       abortController: this.abortController,
       readFileState: this.readFileState,
-      nestedMemoryAttachmentTriggers: new Set<string>(),
       loadedNestedMemoryPaths: this.loadedNestedMemoryPaths,
-      dynamicSkillDirTriggers: new Set<string>(),
       discoveredSkillNames: this.discoveredSkillNames,
-      setInProgressToolUseIDs: () => {},
-      setResponseLength: () => {},
-      updateFileHistoryState: processUserInputContext.updateFileHistoryState,
-      updateAttributionState: processUserInputContext.updateAttributionState,
+      handleElicitation: this.config.handleElicitation,
+      updateFileHistoryState,
+      updateAttributionState,
       setSDKStatus,
-    }
+    })
 
     headlessProfilerCheckpoint('before_skills_plugins')
     // Cache-only: headless/SDK/CCR startup must not block on network for

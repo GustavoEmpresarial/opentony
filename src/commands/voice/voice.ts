@@ -10,6 +10,7 @@ import {
   updateSettingsForSource,
 } from '../../utils/settings/settings.js'
 import { isVoiceModeEnabled } from '../../voice/voiceModeEnabled.js'
+import { t, tf } from '../../i18n/index.js'
 
 const LANG_HINT_MAX_SHOWS = 2
 
@@ -21,13 +22,12 @@ export const call: LocalCommandCall = async () => {
     if (!isAnthropicAuthEnabled()) {
       return {
         type: 'text' as const,
-        value:
-          'Voice mode requires a Claude.ai account. Please run /login to sign in.',
+        value: t('voice.authRequired'),
       }
     }
     return {
       type: 'text' as const,
-      value: 'Voice mode is not available.',
+      value: t('voice.notAvailable'),
     }
   }
 
@@ -42,15 +42,14 @@ export const call: LocalCommandCall = async () => {
     if (result.error) {
       return {
         type: 'text' as const,
-        value:
-          'Failed to update settings. Check your settings file for syntax errors.',
+        value: t('voice.updateFailed'),
       }
     }
     settingsChangeDetector.notifyChange('userSettings')
     logEvent('tengu_voice_toggled', { enabled: false })
     return {
       type: 'text' as const,
-      value: 'Voice mode disabled.',
+      value: t('voice.disabled'),
     }
   }
 
@@ -66,7 +65,7 @@ export const call: LocalCommandCall = async () => {
     return {
       type: 'text' as const,
       value:
-        recording.reason ?? 'Voice mode is not available in this environment.',
+        recording.reason ?? t('voice.unavailableEnv'),
     }
   }
 
@@ -74,8 +73,7 @@ export const call: LocalCommandCall = async () => {
   if (!isVoiceStreamAvailable()) {
     return {
       type: 'text' as const,
-      value:
-        'Voice mode requires a Claude.ai account. Please run /login to sign in.',
+      value: t('voice.authRequired'),
     }
   }
 
@@ -86,11 +84,11 @@ export const call: LocalCommandCall = async () => {
   const deps = await checkVoiceDependencies()
   if (!deps.available) {
     const hint = deps.installCommand
-      ? `\nInstall audio recording tools? Run: ${deps.installCommand}`
-      : '\nInstall SoX manually for audio recording.'
+      ? tf('voice.installHint', { command: deps.installCommand })
+      : t('voice.soxHint')
     return {
       type: 'text' as const,
-      value: `No audio recording tool found.${hint}`,
+      value: `${t('voice.noTools')}${hint}`,
     }
   }
 
@@ -99,15 +97,15 @@ export const call: LocalCommandCall = async () => {
   if (!(await requestMicrophonePermission())) {
     let guidance: string
     if (process.platform === 'win32') {
-      guidance = 'Settings \u2192 Privacy \u2192 Microphone'
+      guidance = t('voice.guidanceWin')
     } else if (process.platform === 'linux') {
-      guidance = "your system's audio settings"
+      guidance = t('voice.guidanceLinux')
     } else {
-      guidance = 'System Settings \u2192 Privacy & Security \u2192 Microphone'
+      guidance = t('voice.guidanceMac')
     }
     return {
       type: 'text' as const,
-      value: `Microphone access is denied. To enable it, go to ${guidance}, then run /voice again.`,
+      value: tf('voice.micDenied', { guidance }),
     }
   }
 
@@ -116,8 +114,7 @@ export const call: LocalCommandCall = async () => {
   if (result.error) {
     return {
       type: 'text' as const,
-      value:
-        'Failed to update settings. Check your settings file for syntax errors.',
+      value: t('voice.updateFailed'),
     }
   }
   settingsChangeDetector.notifyChange('userSettings')
@@ -132,9 +129,9 @@ export const call: LocalCommandCall = async () => {
   const showHint = !stt.fellBackFrom && priorCount < LANG_HINT_MAX_SHOWS
   let langNote = ''
   if (stt.fellBackFrom) {
-    langNote = ` Note: "${stt.fellBackFrom}" is not a supported dictation language; using English. Change it via /config.`
+    langNote = tf('voice.langNotSupported', { lang: stt.fellBackFrom })
   } else if (showHint) {
-    langNote = ` Dictation language: ${stt.code} (/config to change).`
+    langNote = tf('voice.langHint', { code: stt.code })
   }
   if (langChanged || showHint) {
     saveGlobalConfig(prev => ({
@@ -145,6 +142,6 @@ export const call: LocalCommandCall = async () => {
   }
   return {
     type: 'text' as const,
-    value: `Voice mode enabled. Hold ${key} to record.${langNote}`,
+    value: tf('voice.enabled', { key, langNote }),
   }
 }

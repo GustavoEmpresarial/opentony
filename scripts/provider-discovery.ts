@@ -10,4 +10,5 @@ export {
   hasLocalOllama,
   listAtomicChatModels,
   listOllamaModels,
+  listOpenAICompatibleModels,
 } from '../src/utils/providerDiscovery.ts'

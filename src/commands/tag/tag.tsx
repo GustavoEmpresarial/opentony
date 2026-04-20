@@ -12,6 +12,7 @@ import { logEvent } from '../../services/analytics/index.js';
 import type { LocalJSXCommandOnDone } from '../../types/command.js';
 import { recursivelySanitizeUnicode } from '../../utils/sanitization.js';
 import { getCurrentSessionTag, getTranscriptPath, saveTag } from '../../utils/sessionStorage.js';
+import { t, tf } from '../../i18n/index.js';
 function ConfirmRemoveTag(t0) {
   const $ = _c(11);
   const {
@@ -19,10 +20,10 @@ function ConfirmRemoveTag(t0) {
     onConfirm,
     onCancel
   } = t0;
-  const t1 = `Current tag: #${tagName}`;
+  const t1 = tf('tag.confirmSubtitle', { tagName });
   let t2;
   if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-    t2 = <Text>This will remove the tag from the current session.</Text>;
+    t2 = <Text>{t('tag.confirmPrompt')}</Text>;
     $[0] = t2;
   } else {
     t2 = $[0];
@@ -39,10 +40,10 @@ function ConfirmRemoveTag(t0) {
   let t4;
   if ($[4] === Symbol.for("react.memo_cache_sentinel")) {
     t4 = [{
-      label: "Yes, remove tag",
+      label: t('tag.confirmYes'),
       value: "yes"
     }, {
-      label: "No, keep tag",
+      label: t('tag.confirmNo'),
       value: "no"
     }];
     $[4] = t4;
@@ -59,7 +60,7 @@ function ConfirmRemoveTag(t0) {
   }
   let t6;
   if ($[7] !== onCancel || $[8] !== t1 || $[9] !== t5) {
-    t6 = <Dialog title="Remove tag?" subtitle={t1} onCancel={onCancel} color="warning">{t5}</Dialog>;
+    t6 = <Dialog title={t('tag.confirmTitle')} subtitle={t1} onCancel={onCancel} color="warning">{t5}</Dialog>;
     $[7] = onCancel;
     $[8] = t1;
     $[9] = t5;
@@ -92,13 +93,13 @@ function ToggleTagAndClose(t0) {
     t2 = () => {
       const id = getSessionId() as UUID;
       if (!id) {
-        onDone("No active session to tag", {
+        onDone(t('tag.errorNoSession'), {
           display: "system"
         });
         return;
       }
       if (!normalizedTag) {
-        onDone("Tag name cannot be empty", {
+        onDone(t('tag.errorEmptyTag'), {
           display: "system"
         });
         return;
@@ -116,7 +117,7 @@ function ToggleTagAndClose(t0) {
         (async () => {
           const fullPath = getTranscriptPath();
           await saveTag(id, normalizedTag, fullPath);
-          onDone(`Tagged session with ${chalk.cyan(`#${normalizedTag}`)}`, {
+          onDone(tf('tag.successAdded', { tag: chalk.cyan(`#${normalizedTag}`) }), {
             display: "system"
           });
         })();
@@ -139,7 +140,7 @@ function ToggleTagAndClose(t0) {
         logEvent("tengu_tag_command_remove_confirmed", {});
         const fullPath_0 = getTranscriptPath();
         await saveTag(sessionId, "", fullPath_0);
-        onDone(`Removed tag ${chalk.cyan(`#${normalizedTag}`)}`, {
+        onDone(tf('tag.successRemoved', { tag: chalk.cyan(`#${normalizedTag}`) }), {
           display: "system"
         });
       };
@@ -154,7 +155,7 @@ function ToggleTagAndClose(t0) {
     if ($[10] !== normalizedTag || $[11] !== onDone) {
       t5 = () => {
         logEvent("tengu_tag_command_remove_cancelled", {});
-        onDone(`Kept tag ${chalk.cyan(`#${normalizedTag}`)}`, {
+        onDone(tf('tag.successKept', { tag: chalk.cyan(`#${normalizedTag}`) }), {
           display: "system"
         });
       };
@@ -187,7 +188,7 @@ function ShowHelp(t0) {
   let t2;
   if ($[0] !== onDone) {
     t1 = () => {
-      onDone("Usage: /tag <tag-name>\n\nToggle a searchable tag on the current session.\nRun the same command again to remove the tag.\nTags are displayed after the branch name in /resume and can be searched with /.\n\nExamples:\n  /tag bugfix        # Add tag\n  /tag bugfix        # Remove tag (toggle)\n  /tag feature-auth\n  /tag wip", {
+      onDone(t('tag.helpUsage'), {
         display: "system"
       });
     };

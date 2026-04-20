@@ -2,6 +2,7 @@ import axios from 'axios'
 import { logForDebugging } from '../debug.js'
 import type { ModelOption } from './modelOptions.js'
 import { getAPIProvider } from './providers.js'
+import { isOllamaCloudApiOrigin } from '../providerDiscovery.js'
 
 const DISCOVERY_TIMEOUT_MS = 5000
 const DISCOVERED_MODEL_DESCRIPTION =
@@ -40,7 +41,9 @@ function isAzureOpenAIBaseUrl(baseUrl: string): boolean {
 }
 
 function getOpenAIAuthHeaders(baseUrl: string): Record<string, string> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim()
+  const apiKey = isOllamaCloudApiOrigin(baseUrl)
+    ? process.env.OLLAMA_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim()
+    : process.env.OPENAI_API_KEY?.trim()
   if (!apiKey) {
     return {}
   }

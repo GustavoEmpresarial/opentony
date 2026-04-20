@@ -1,5 +1,7 @@
 # Changelog
 
+This project was previously known as OpenClaude. See history below.
+
 ## [0.3.0](https://github.com/Gitlawb/openclaude/compare/v0.2.3...v0.3.0) (2026-04-14)
 
 

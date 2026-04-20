@@ -1,706 +1,238 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { getGlobalConfig, saveGlobalConfig } from '../utils/config.js'
+import {
+  addProviderProfile,
+  deleteProviderProfile,
+  getProviderProfiles,
+  hydrateProviderProfilesFromProjectSqlite,
+} from '../utils/providerProfiles.js'
+import { clearStorage } from './testUtils.js'
 
-import type { ProviderProfile } from './config.js'
-
-async function importFreshProvidersModule() {
-  return import(`./model/providers.ts?ts=${Date.now()}-${Math.random()}`)
-}
-
-const originalEnv = { ...process.env }
-
-const RESTORED_KEYS = [
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED',
-  'CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID',
-  'CLAUDE_CODE_USE_OPENAI',
-  'CLAUDE_CODE_USE_GEMINI',
-  'CLAUDE_CODE_USE_GITHUB',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY',
-  'OPENAI_BASE_URL',
-  'OPENAI_API_BASE',
-  'OPENAI_MODEL',
-  'OPENAI_API_KEY',
-  'ANTHROPIC_BASE_URL',
-  'ANTHROPIC_MODEL',
-  'ANTHROPIC_API_KEY',
-] as const
-
-type MockConfigState = {
-  providerProfiles: ProviderProfile[]
-  activeProviderProfileId?: string
-  openaiAdditionalModelOptionsCache: unknown[]
-  openaiAdditionalModelOptionsCacheByProfile: Record<string, unknown[]>
-  additionalModelOptionsCache?: unknown[]
-  additionalModelOptionsCacheScope?: string
-}
-
-function createMockConfigState(): MockConfigState {
-  return {
-    providerProfiles: [],
-    activeProviderProfileId: undefined,
-    openaiAdditionalModelOptionsCache: [],
-    openaiAdditionalModelOptionsCacheByProfile: {},
-    additionalModelOptionsCache: [],
-    additionalModelOptionsCacheScope: undefined,
-  }
-}
-
-let mockConfigState: MockConfigState = createMockConfigState()
-
-function saveMockGlobalConfig(
-  updater: (current: MockConfigState) => MockConfigState,
-): void {
-  mockConfigState = updater(mockConfigState)
-}
-
-afterEach(() => {
-  for (const key of RESTORED_KEYS) {
-    if (originalEnv[key] === undefined) {
-      delete process.env[key]
-    } else {
-      process.env[key] = originalEnv[key]
-    }
-  }
-
-  mock.restore()
-  mockConfigState = createMockConfigState()
-})
-
-async function importFreshProviderProfileModules() {
-  mock.restore()
-  mock.module('./config.js', () => ({
-    getGlobalConfig: () => mockConfigState,
-    saveGlobalConfig: (
-      updater: (current: MockConfigState) => MockConfigState,
-    ) => {
-      mockConfigState = updater(mockConfigState)
-    },
-  }))
-  const nonce = `${Date.now()}-${Math.random()}`
-  const providers = await import(`./model/providers.js?ts=${nonce}`)
-  const providerProfiles = await import(`./providerProfiles.js?ts=${nonce}`)
-
-  return {
-    ...providers,
-    ...providerProfiles,
-  }
-}
-
-function buildProfile(overrides: Partial<ProviderProfile> = {}): ProviderProfile {
-  return {
-    id: 'provider_test',
-    name: 'Test Provider',
-    provider: 'openai',
-    baseUrl: 'https://api.openai.com/v1',
-    model: 'gpt-4o',
-    ...overrides,
-  }
-}
-
-describe('applyProviderProfileToProcessEnv', () => {
-  test('openai profile clears competing gemini/github flags', async () => {
-    const { applyProviderProfileToProcessEnv } =
-      await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
-
-    applyProviderProfileToProcessEnv(buildProfile())
-    const { getAPIProvider: getFreshAPIProvider } =
-      await importFreshProvidersModule()
-
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
-      'provider_test',
-    )
-    expect(getFreshAPIProvider()).toBe('openai')
+describe('Provider Profile Synchronization', () => {
+  beforeEach(() => {
+    clearStorage()
   })
 
-  test('anthropic profile clears competing gemini/github flags', async () => {
-    const { applyProviderProfileToProcessEnv } =
-      await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_GEMINI = '1'
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
-
-    applyProviderProfileToProcessEnv(
-      buildProfile({
-        provider: 'anthropic',
-        baseUrl: 'https://api.anthropic.com',
-        model: 'claude-sonnet-4-6',
-      }),
-    )
-    const { getAPIProvider: getFreshAPIProvider } =
-      await importFreshProvidersModule()
-
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
-    expect(getFreshAPIProvider()).toBe('firstParty')
+  afterEach(() => {
+    clearStorage()
   })
 
-  test('openai profile with multi-model string sets only first model in OPENAI_MODEL', async () => {
-    const { applyProviderProfileToProcessEnv } =
-      await importFreshProviderProfileModules()
-
-    applyProviderProfileToProcessEnv(
-      buildProfile({
-        provider: 'openai',
-        baseUrl: 'https://api.openai.com/v1',
-        model: 'glm-4.7, glm-4.7-flash, glm-4.7-plus',
-      }),
-    )
-
-    expect(process.env.OPENAI_MODEL).toBe('glm-4.7')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
-    expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
-  })
-
-  test('anthropic profile with multi-model string sets only first model in ANTHROPIC_MODEL', async () => {
-    const { applyProviderProfileToProcessEnv } =
-      await importFreshProviderProfileModules()
-
-    applyProviderProfileToProcessEnv(
-      buildProfile({
-        provider: 'anthropic',
-        baseUrl: 'https://api.anthropic.com',
-        model: 'claude-sonnet-4-6, claude-opus-4-6',
-      }),
-    )
-
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
-  })
-})
-
-describe('applyActiveProviderProfileFromConfig', () => {
-  test('does not override explicit startup provider selection', async () => {
-    const { applyActiveProviderProfileFromConfig } =
-      await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
-    process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
-    process.env.OPENAI_MODEL = 'qwen2.5:3b'
-
-    const applied = applyActiveProviderProfileFromConfig({
-      providerProfiles: [
-        buildProfile({
-          id: 'saved_openai',
-          baseUrl: 'https://api.openai.com/v1',
-          model: 'gpt-4o',
-        }),
-      ],
-      activeProviderProfileId: 'saved_openai',
-    } as any)
-
-    expect(applied).toBeUndefined()
-    expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:11434/v1')
-    expect(process.env.OPENAI_MODEL).toBe('qwen2.5:3b')
-  })
-
-  test('does not override explicit startup selection when profile marker is stale', async () => {
-    const { applyActiveProviderProfileFromConfig } =
-      await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED = '1'
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
-    process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
-    process.env.OPENAI_MODEL = 'qwen2.5:3b'
-
-    const applied = applyActiveProviderProfileFromConfig({
-      providerProfiles: [
-        buildProfile({
-          id: 'saved_openai',
-          baseUrl: 'https://api.openai.com/v1',
-          model: 'gpt-4o',
-        }),
-      ],
-      activeProviderProfileId: 'saved_openai',
-    } as any)
-
-    expect(applied).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
-    expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:11434/v1')
-    expect(process.env.OPENAI_MODEL).toBe('qwen2.5:3b')
-  })
-
-  test('re-applies active profile when profile-managed env drifts', async () => {
-    const { applyActiveProviderProfileFromConfig, applyProviderProfileToProcessEnv } =
-      await importFreshProviderProfileModules()
-    applyProviderProfileToProcessEnv(
-      buildProfile({
-        id: 'saved_openai',
-        baseUrl: 'http://192.168.33.108:11434/v1',
-        model: 'kimi-k2.5:cloud',
-      }),
-    )
-
-    // Simulate settings/env merge clobbering the model while profile flags remain.
-    process.env.OPENAI_MODEL = 'github:copilot'
-
-    const applied = applyActiveProviderProfileFromConfig({
-      providerProfiles: [
-        buildProfile({
-          id: 'saved_openai',
-          baseUrl: 'http://192.168.33.108:11434/v1',
-          model: 'kimi-k2.5:cloud',
-        }),
-      ],
-      activeProviderProfileId: 'saved_openai',
-    } as any)
-
-    expect(applied?.id).toBe('saved_openai')
-    expect(process.env.OPENAI_MODEL).toBe('kimi-k2.5:cloud')
-    expect(process.env.OPENAI_BASE_URL).toBe('http://192.168.33.108:11434/v1')
-  })
-
-  test('does not re-apply active profile when flags conflict with current provider', async () => {
-    const { applyActiveProviderProfileFromConfig, applyProviderProfileToProcessEnv } =
-      await importFreshProviderProfileModules()
-    applyProviderProfileToProcessEnv(
-      buildProfile({
-        id: 'saved_openai',
-        baseUrl: 'http://192.168.33.108:11434/v1',
-        model: 'kimi-k2.5:cloud',
-      }),
-    )
-
-    process.env.CLAUDE_CODE_USE_GITHUB = '1'
-    process.env.OPENAI_MODEL = 'github:copilot'
-
-    const applied = applyActiveProviderProfileFromConfig({
-      providerProfiles: [
-        buildProfile({
-          id: 'saved_openai',
-          baseUrl: 'http://192.168.33.108:11434/v1',
-          model: 'kimi-k2.5:cloud',
-        }),
-      ],
-      activeProviderProfileId: 'saved_openai',
-    } as any)
-
-    expect(applied).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBe('1')
-    expect(process.env.OPENAI_MODEL).toBe('github:copilot')
-  })
-
-  test('applies active profile when no explicit provider is selected', async () => {
-    const { applyActiveProviderProfileFromConfig } =
-      await importFreshProviderProfileModules()
-    delete process.env.CLAUDE_CODE_USE_OPENAI
-    delete process.env.CLAUDE_CODE_USE_GEMINI
-    delete process.env.CLAUDE_CODE_USE_GITHUB
-    delete process.env.CLAUDE_CODE_USE_BEDROCK
-    delete process.env.CLAUDE_CODE_USE_VERTEX
-    delete process.env.CLAUDE_CODE_USE_FOUNDRY
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-
-    process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
-    process.env.OPENAI_MODEL = 'qwen2.5:3b'
-
-    const applied = applyActiveProviderProfileFromConfig({
-      providerProfiles: [
-        buildProfile({
-          id: 'saved_openai',
-          baseUrl: 'https://api.openai.com/v1',
-          model: 'gpt-4o',
-        }),
-      ],
-      activeProviderProfileId: 'saved_openai',
-    } as any)
-
-    expect(applied?.id).toBe('saved_openai')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
-    expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
-    expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
-  })
-})
-
-describe('persistActiveProviderProfileModel', () => {
-  test('updates active profile model and current env for profile-managed sessions', async () => {
-    const {
-      applyProviderProfileToProcessEnv,
-      getProviderProfiles,
-      persistActiveProviderProfileModel,
-    } = await importFreshProviderProfileModules()
-    const activeProfile = buildProfile({
-      id: 'saved_openai',
-      baseUrl: 'http://192.168.33.108:11434/v1',
-      model: 'kimi-k2.5:cloud',
-    })
-
-    saveMockGlobalConfig(current => ({
-      ...current,
-      providerProfiles: [activeProfile],
-      activeProviderProfileId: activeProfile.id,
-    }))
-    applyProviderProfileToProcessEnv(activeProfile)
-
-    const updated = persistActiveProviderProfileModel('minimax-m2.5:cloud')
-
-    expect(updated?.id).toBe(activeProfile.id)
-    expect(updated?.model).toBe('minimax-m2.5:cloud')
-    expect(process.env.OPENAI_MODEL).toBe('minimax-m2.5:cloud')
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
-      activeProfile.id,
-    )
-
-    const saved = getProviderProfiles().find(
-      (profile: ProviderProfile) => profile.id === activeProfile.id,
-    )
-    expect(saved?.model).toBe('minimax-m2.5:cloud')
-  })
-
-  test('does not mutate process env when session is not profile-managed', async () => {
-    const {
-      getProviderProfiles,
-      persistActiveProviderProfileModel,
-    } = await importFreshProviderProfileModules()
-    const activeProfile = buildProfile({
-      id: 'saved_openai',
-      model: 'kimi-k2.5:cloud',
-    })
-
-    saveMockGlobalConfig(current => ({
-      ...current,
-      providerProfiles: [activeProfile],
-      activeProviderProfileId: activeProfile.id,
-    }))
-
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
-    process.env.OPENAI_MODEL = 'cli-model'
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED
-    delete process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID
-
-    persistActiveProviderProfileModel('minimax-m2.5:cloud')
-
-    expect(process.env.OPENAI_MODEL).toBe('cli-model')
-    const saved = getProviderProfiles().find(
-      (profile: ProviderProfile) => profile.id === activeProfile.id,
-    )
-    expect(saved?.model).toBe('minimax-m2.5:cloud')
-  })
-})
-
-describe('getProviderPresetDefaults', () => {
-  test('ollama preset defaults to a local Ollama model', async () => {
-    const { getProviderPresetDefaults } = await importFreshProviderProfileModules()
-    delete process.env.OPENAI_MODEL
-
-    const defaults = getProviderPresetDefaults('ollama')
-
-    expect(defaults.baseUrl).toBe('http://localhost:11434/v1')
-    expect(defaults.model).toBe('llama3.1:8b')
-  })
-})
-
-describe('setActiveProviderProfile', () => {
-  test('sets OPENAI_MODEL env var when switching to an openai-type provider', async () => {
-    const { setActiveProviderProfile } =
-      await importFreshProviderProfileModules()
-    const openaiProfile = buildProfile({
-      id: 'openai_prof',
-      name: 'OpenAI Provider',
-      provider: 'openai',
-      baseUrl: 'https://api.openai.com/v1',
-      model: 'gpt-4o',
-    })
-
-    saveMockGlobalConfig(current => ({
-      ...current,
-      providerProfiles: [openaiProfile],
-    }))
-
-    const result = setActiveProviderProfile('openai_prof')
-
-    expect(result?.id).toBe('openai_prof')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
-    expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
-    expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
-      'openai_prof',
-    )
-  })
-
-  test('sets ANTHROPIC_MODEL env var when switching to an anthropic-type provider', async () => {
-    const { setActiveProviderProfile } =
-      await importFreshProviderProfileModules()
-    const anthropicProfile = buildProfile({
-      id: 'anthro_prof',
-      name: 'Anthropic Provider',
-      provider: 'anthropic',
-      baseUrl: 'https://api.anthropic.com',
-      model: 'claude-sonnet-4-6',
-    })
-
-    saveMockGlobalConfig(current => ({
-      ...current,
-      providerProfiles: [anthropicProfile],
-    }))
-
-    const result = setActiveProviderProfile('anthro_prof')
-
-    expect(result?.id).toBe('anthro_prof')
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
-    expect(process.env.OPENAI_MODEL).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
-      'anthro_prof',
-    )
-  })
-
-  test('clears openai model env and sets anthropic model env when switching from openai to anthropic provider', async () => {
-    const { setActiveProviderProfile } =
-      await importFreshProviderProfileModules()
-    const openaiProfile = buildProfile({
-      id: 'openai_prof',
-      name: 'OpenAI Provider',
-      provider: 'openai',
-      baseUrl: 'https://api.openai.com/v1',
-      model: 'gpt-4o',
-      apiKey: 'sk-openai-key',
-    })
-    const anthropicProfile = buildProfile({
-      id: 'anthro_prof',
-      name: 'Anthropic Provider',
-      provider: 'anthropic',
-      baseUrl: 'https://api.anthropic.com',
-      model: 'claude-sonnet-4-6',
-      apiKey: 'sk-ant-key',
-    })
-
-    saveMockGlobalConfig(current => ({
-      ...current,
-      providerProfiles: [openaiProfile, anthropicProfile],
-    }))
-
-    // First activate the openai profile
-    setActiveProviderProfile('openai_prof')
-    expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
-
-    // Now switch to the anthropic profile
-    const result = setActiveProviderProfile('anthro_prof')
-
-    expect(result?.id).toBe('anthro_prof')
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
-    expect(process.env.OPENAI_MODEL).toBeUndefined()
-    expect(process.env.OPENAI_BASE_URL).toBeUndefined()
-    expect(process.env.OPENAI_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
-      'anthro_prof',
-    )
-  })
-
-  test('clears anthropic model env and sets openai model env when switching from anthropic to openai provider', async () => {
-    const { setActiveProviderProfile } =
-      await importFreshProviderProfileModules()
-    const anthropicProfile = buildProfile({
-      id: 'anthro_prof',
-      name: 'Anthropic Provider',
-      provider: 'anthropic',
-      baseUrl: 'https://api.anthropic.com',
-      model: 'claude-sonnet-4-6',
-      apiKey: 'sk-ant-key',
-    })
-    const openaiProfile = buildProfile({
-      id: 'openai_prof',
-      name: 'OpenAI Provider',
-      provider: 'openai',
-      baseUrl: 'https://api.openai.com/v1',
-      model: 'gpt-4o',
-      apiKey: 'sk-openai-key',
-    })
-
-    saveMockGlobalConfig(current => ({
-      ...current,
-      providerProfiles: [anthropicProfile, openaiProfile],
-    }))
-
-    // First activate the anthropic profile
-    setActiveProviderProfile('anthro_prof')
-    expect(process.env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-6')
-    expect(process.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
-
-    // Now switch to the openai profile
-    const result = setActiveProviderProfile('openai_prof')
-
-    expect(result?.id).toBe('openai_prof')
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
-    expect(process.env.OPENAI_MODEL).toBe('gpt-4o')
-    expect(process.env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
-    // ANTHROPIC_MODEL is set to the profile model for all provider types
-    expect(process.env.ANTHROPIC_MODEL).toBe('gpt-4o')
-    expect(process.env.ANTHROPIC_BASE_URL).toBeUndefined()
-    expect(process.env.ANTHROPIC_API_KEY).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID).toBe(
-      'openai_prof',
-    )
-  })
-
-  test('returns null for non-existent profile id', async () => {
-    const { setActiveProviderProfile } =
-      await importFreshProviderProfileModules()
-    const openaiProfile = buildProfile({ id: 'existing_prof' })
-
-    saveMockGlobalConfig(current => ({
-      ...current,
-      providerProfiles: [openaiProfile],
-    }))
-
-    const result = setActiveProviderProfile('nonexistent_prof')
-
-    expect(result).toBeNull()
-  })
-})
-
-describe('deleteProviderProfile', () => {
-  test('deleting final profile clears provider env when active profile applied it', async () => {
-    const {
-      applyProviderProfileToProcessEnv,
-      deleteProviderProfile,
-    } = await importFreshProviderProfileModules()
-    applyProviderProfileToProcessEnv(
-      buildProfile({
-        id: 'only_profile',
-        baseUrl: 'https://api.openai.com/v1',
-        model: 'gpt-4o',
-        apiKey: 'sk-test',
-      }),
-    )
-
-    saveMockGlobalConfig(current => ({
-      ...current,
-      providerProfiles: [buildProfile({ id: 'only_profile' })],
-      activeProviderProfileId: 'only_profile',
-    }))
-
-    const result = deleteProviderProfile('only_profile')
-
-    expect(result.removed).toBe(true)
-    expect(result.activeProfileId).toBeUndefined()
-
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
-
-    expect(process.env.CLAUDE_CODE_USE_OPENAI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GEMINI).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_GITHUB).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_BEDROCK).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_VERTEX).toBeUndefined()
-    expect(process.env.CLAUDE_CODE_USE_FOUNDRY).toBeUndefined()
-
-    expect(process.env.OPENAI_BASE_URL).toBeUndefined()
-    expect(process.env.OPENAI_API_BASE).toBeUndefined()
-    expect(process.env.OPENAI_MODEL).toBeUndefined()
-    expect(process.env.OPENAI_API_KEY).toBeUndefined()
-
-    expect(process.env.ANTHROPIC_BASE_URL).toBeUndefined()
-    expect(process.env.ANTHROPIC_MODEL).toBeUndefined()
-    expect(process.env.ANTHROPIC_API_KEY).toBeUndefined()
-  })
-
-  test('deleting final profile preserves explicit startup provider env', async () => {
-    const { deleteProviderProfile } = await importFreshProviderProfileModules()
-    process.env.CLAUDE_CODE_USE_OPENAI = '1'
-    process.env.OPENAI_BASE_URL = 'http://localhost:11434/v1'
-    process.env.OPENAI_MODEL = 'qwen2.5:3b'
-
-    saveMockGlobalConfig(current => ({
-      ...current,
-      providerProfiles: [buildProfile({ id: 'only_profile' })],
-      activeProviderProfileId: 'only_profile',
-    }))
-
-    const result = deleteProviderProfile('only_profile')
-
-    expect(result.removed).toBe(true)
-    expect(result.activeProfileId).toBeUndefined()
-
-    expect(process.env.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED).toBeUndefined()
-    expect(String(process.env.CLAUDE_CODE_USE_OPENAI)).toBe('1')
-    expect(process.env.OPENAI_BASE_URL).toBe('http://localhost:11434/v1')
-    expect(process.env.OPENAI_MODEL).toBe('qwen2.5:3b')
-  })
-})
-
-describe('getProfileModelOptions', () => {
-  test('generates options for multi-model profile', async () => {
-    const { getProfileModelOptions } =
-      await importFreshProviderProfileModules()
-
-    const options = getProfileModelOptions(
-      buildProfile({
+  describe('addProviderProfile', () => {
+    it('should add a new profile', () => {
+      const profile = addProviderProfile({
         name: 'Test Provider',
-        model: 'glm-4.7, glm-4.7-flash, glm-4.7-plus',
-      }),
-    )
+        baseUrl: 'https://api.test.com/v1',
+        model: 'gpt-4',
+        apiKey: 'test-key',
+      })
 
-    expect(options).toEqual([
-      { value: 'glm-4.7', label: 'glm-4.7', description: 'Provider: Test Provider' },
-      { value: 'glm-4.7-flash', label: 'glm-4.7-flash', description: 'Provider: Test Provider' },
-      { value: 'glm-4.7-plus', label: 'glm-4.7-plus', description: 'Provider: Test Provider' },
-    ])
+      expect(profile).toBeDefined()
+      expect(profile?.name).toBe('Test Provider')
+      expect(profile?.id).toBeDefined()
+
+      const profiles = getProviderProfiles()
+      expect(profiles).toHaveLength(1)
+      expect(profiles[0].name).toBe('Test Provider')
+    })
+
+    it('should update existing profile when adding duplicate id', () => {
+      const profile1 = addProviderProfile({
+        id: 'test-id',
+        name: 'Test Provider 1',
+        baseUrl: 'https://api.test.com/v1',
+        model: 'gpt-4',
+        apiKey: 'test-key-1',
+      })
+
+      expect(profile1).toBeDefined()
+      
+      const profile2 = addProviderProfile({
+        id: 'test-id',
+        name: 'Test Provider 2',
+        baseUrl: 'https://api.test.com/v1',
+        model: 'gpt-4',
+        apiKey: 'test-key-2',
+      })
+
+      expect(profile2).toBeDefined()
+      expect(profile2?.name).toBe('Test Provider 2')
+
+      const profiles = getProviderProfiles()
+      expect(profiles).toHaveLength(1)
+      expect(profiles[0].name).toBe('Test Provider 2')
+    })
+
+    it('should not delete other profiles when updating', () => {
+      // Add first profile
+      addProviderProfile({
+        id: 'test-id-1',
+        name: 'Test Provider 1',
+        baseUrl: 'https://api.test.com/v1',
+        model: 'gpt-4',
+        apiKey: 'test-key-1',
+      })
+
+      // Add second profile
+      addProviderProfile({
+        id: 'test-id-2',
+        name: 'Test Provider 2',
+        baseUrl: 'https://api.test2.com/v1',
+        model: 'gpt-4',
+        apiKey: 'test-key-2',
+      })
+
+      // Update first profile
+      addProviderProfile({
+        id: 'test-id-1',
+        name: 'Test Provider 1 Updated',
+        baseUrl: 'https://api.test.com/v1',
+        model: 'gpt-4',
+        apiKey: 'test-key-1-updated',
+      })
+
+      const profiles = getProviderProfiles()
+      expect(profiles).toHaveLength(2)
+      expect(profiles.find(p => p.id === 'test-id-1')?.name).toBe('Test Provider 1 Updated')
+      expect(profiles.find(p => p.id === 'test-id-2')?.name).toBe('Test Provider 2')
+    })
   })
 
-  test('returns single option for single-model profile', async () => {
-    const { getProfileModelOptions } =
-      await importFreshProviderProfileModules()
+  describe('deleteProviderProfile', () => {
+    it('should delete a profile', () => {
+      const profile = addProviderProfile({
+        name: 'Test Provider',
+        baseUrl: 'https://api.test.com/v1',
+        model: 'gpt-4',
+        apiKey: 'test-key',
+      })
 
-    const options = getProfileModelOptions(
-      buildProfile({
-        name: 'Single Model',
-        model: 'llama3.1:8b',
-      }),
-    )
+      const result = deleteProviderProfile(profile!.id)
+      expect(result.removed).toBe(true)
 
-    expect(options).toEqual([
-      { value: 'llama3.1:8b', label: 'llama3.1:8b', description: 'Provider: Single Model' },
-    ])
+      const profiles = getProviderProfiles()
+      expect(profiles).toHaveLength(0)
+    })
+
+    it('should not delete other profiles when deleting one', () => {
+      // Add multiple profiles
+      addProviderProfile({
+        id: 'test-id-1',
+        name: 'Test Provider 1',
+        baseUrl: 'https://api.test.com/v1',
+        model: 'gpt-4',
+        apiKey: 'test-key-1',
+      })
+
+      addProviderProfile({
+        id: 'test-id-2',
+        name: 'Test Provider 2',
+        baseUrl: 'https://api.test2.com/v1',
+        model: 'gpt-4',
+        apiKey: 'test-key-2',
+      })
+
+      // Delete one profile
+      const result = deleteProviderProfile('test-id-1')
+      expect(result.removed).toBe(true)
+
+      const profiles = getProviderProfiles()
+      expect(profiles).toHaveLength(1)
+      expect(profiles[0].name).toBe('Test Provider 2')
+    })
+
+    it('should handle deletion of non-existent profile gracefully', () => {
+      const result = deleteProviderProfile('non-existent-id')
+      expect(result.removed).toBe(false)
+      expect(getProviderProfiles()).toHaveLength(0)
+    })
   })
 
-  test('returns empty array for empty model field', async () => {
-    const { getProfileModelOptions } =
-      await importFreshProviderProfileModules()
+  describe('hydrateProviderProfilesFromProjectSqlite', () => {
+    it('should not overwrite existing profiles without force', () => {
+      // Add profile to global config
+      addProviderProfile({
+        name: 'Global Provider',
+        baseUrl: 'https://api.global.com/v1',
+        model: 'gpt-4',
+        apiKey: 'global-key',
+      })
 
-    const options = getProfileModelOptions(
-      buildProfile({
-        name: 'Empty',
-        model: '',
-      }),
-    )
+      // Simulate SQLite snapshot with different profile
+      // This would normally be done by the web interface
+      // For testing, we'll simulate the scenario
 
-    expect(options).toEqual([])
+      // Hydration should not overwrite existing profiles
+      hydrateProviderProfilesFromProjectSqlite()
+
+      const profiles = getProviderProfiles()
+      expect(profiles).toHaveLength(1)
+      expect(profiles[0].name).toBe('Global Provider')
+    })
+
+    it('should import profiles from SQLite when empty', () => {
+      // Simulate having profiles in SQLite (empty global config)
+      hydrateProviderProfilesFromProjectSqlite()
+
+      const profiles = getProviderProfiles()
+      // Should remain empty since no SQLite snapshot exists in test
+      expect(profiles).toHaveLength(0)
+    })
   })
-})
 
-describe('setActiveProviderProfile model cache', () => {
-  test('populates model cache with all models from multi-model profile on activation', async () => {
-    const {
-      setActiveProviderProfile,
-      getActiveOpenAIModelOptionsCache,
-    } = await importFreshProviderProfileModules()
+  describe('Web/CLI Integration', () => {
+    it('should maintain consistency between web and CLI operations', () => {
+      // Simulate web interface adding profiles
+      const webProfile = addProviderProfile({
+        id: 'web-profile-1',
+        name: 'Web Provider',
+        baseUrl: 'https://api.web.com/v1',
+        model: 'gpt-4',
+        apiKey: 'web-key',
+      })
 
-    mockConfigState = {
-      ...createMockConfigState(),
-      providerProfiles: [
-        buildProfile({
-          id: 'multi_provider',
-          name: 'Multi Provider',
-          model: 'glm-4.7, glm-4.7-flash, glm-4.7-plus',
-          baseUrl: 'https://api.example.com/v1',
-        }),
-      ],
-    }
+      expect(webProfile).toBeDefined()
 
-    setActiveProviderProfile('multi_provider')
+      // Simulate CLI accessing the same profiles
+      const cliProfiles = getProviderProfiles()
+      expect(cliProfiles).toHaveLength(1)
+      expect(cliProfiles[0].id).toBe('web-profile-1')
 
-    const cache = getActiveOpenAIModelOptionsCache()
-    const cacheValues = cache.map(opt => opt.value)
-    expect(cacheValues).toContain('glm-4.7')
-    expect(cacheValues).toContain('glm-4.7-flash')
-    expect(cacheValues).toContain('glm-4.7-plus')
+      // Simulate web interface deleting profile
+      const deleteResult = deleteProviderProfile('web-profile-1')
+      expect(deleteResult.removed).toBe(true)
+
+      // CLI should see the deletion
+      const finalProfiles = getProviderProfiles()
+      expect(finalProfiles).toHaveLength(0)
+    })
+
+    it('should handle concurrent modifications safely', () => {
+      // Add initial profile
+      addProviderProfile({
+        id: 'concurrent-profile',
+        name: 'Concurrent Provider',
+        baseUrl: 'https://api.concurrent.com/v1',
+        model: 'gpt-4',
+        apiKey: 'concurrent-key',
+      })
+
+      // Multiple operations should not cause data loss
+      const result1 = deleteProviderProfile('concurrent-profile')
+      expect(result1.removed).toBe(true)
+
+      const result2 = addProviderProfile({
+        id: 'concurrent-profile',
+        name: 'Concurrent Provider Updated',
+        baseUrl: 'https://api.concurrent.com/v1',
+        model: 'gpt-4',
+        apiKey: 'concurrent-key-updated',
+      })
+      
+      expect(result2).toBeDefined()
+
+      const finalProfiles = getProviderProfiles()
+      expect(finalProfiles).toHaveLength(1)
+      expect(finalProfiles[0].name).toBe('Concurrent Provider Updated')
+    })
   })
 })

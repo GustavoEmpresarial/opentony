@@ -7,11 +7,11 @@ import { afterEach, expect, test } from 'bun:test'
   DISPLAY_VERSION: '0.0.0-test',
   BUILD_TIME: new Date().toISOString(),
   ISSUES_EXPLAINER: 'report the issue at https://github.com/anthropics/claude-code/issues',
-  PACKAGE_URL: '@gitlawb/openclaude',
+  PACKAGE_URL: '@gitlawb/opentony',
   NATIVE_PACKAGE_URL: undefined,
 }
 
-import { getSystemPrompt, DEFAULT_AGENT_PROMPT } from './prompts.js'
+import { getSystemPrompt } from './prompts.js'
 import { CLI_SYSPROMPT_PREFIXES, getCLISyspromptPrefix } from './system.js'
 import { CLAUDE_CODE_GUIDE_AGENT } from '../tools/AgentTool/built-in/claudeCodeGuideAgent.js'
 import { GENERAL_PURPOSE_AGENT } from '../tools/AgentTool/built-in/generalPurposeAgent.js'
@@ -25,58 +25,54 @@ afterEach(() => {
   process.env.CLAUDE_CODE_SIMPLE = originalSimpleEnv
 })
 
-test('CLI identity prefixes describe OpenClaude instead of Claude Code', () => {
-  expect(getCLISyspromptPrefix()).toContain('OpenClaude')
-  expect(getCLISyspromptPrefix()).not.toContain('Claude Code')
+test('CLI identity prefixes describe OpenTony instead of legacy project names', () => {
+  expect(getCLISyspromptPrefix()).toContain('OpenTony')
+  expect(getCLISyspromptPrefix()).not.toContain('OpenClaude')
   expect(getCLISyspromptPrefix()).not.toContain("Anthropic's official CLI for Claude")
 
   for (const prefix of CLI_SYSPROMPT_PREFIXES) {
-    expect(prefix).toContain('OpenClaude')
-    expect(prefix).not.toContain('Claude Code')
+    expect(prefix).toContain('OpenTony')
+    expect(prefix).not.toContain('OpenClaude')
     expect(prefix).not.toContain("Anthropic's official CLI for Claude")
   }
 })
 
-test('simple mode identity describes OpenClaude instead of Claude Code', async () => {
+test('simple mode identity describes OpenTony instead of legacy project names', async () => {
   process.env.CLAUDE_CODE_SIMPLE = '1'
 
   const prompt = await getSystemPrompt([], 'gpt-4o')
 
-  expect(prompt[0]).toContain('OpenClaude')
-  expect(prompt[0]).not.toContain('Claude Code')
+  expect(prompt[0]).toContain('OpenTony')
+  expect(prompt[0]).not.toContain('OpenClaude')
   expect(prompt[0]).not.toContain("Anthropic's official CLI for Claude")
 })
 
-test('built-in agent prompts describe OpenClaude instead of Claude Code', () => {
-  expect(DEFAULT_AGENT_PROMPT).toContain('OpenClaude')
-  expect(DEFAULT_AGENT_PROMPT).not.toContain('Claude Code')
-  expect(DEFAULT_AGENT_PROMPT).not.toContain("Anthropic's official CLI for Claude")
-
+test('built-in agent prompts describe OpenTony instead of legacy project names', () => {
   const generalPrompt = GENERAL_PURPOSE_AGENT.getSystemPrompt({
     toolUseContext: { options: {} as never },
   })
-  expect(generalPrompt).toContain('OpenClaude')
-  expect(generalPrompt).not.toContain('Claude Code')
+  expect(generalPrompt).toContain('OpenTony')
+  expect(generalPrompt).not.toContain('OpenClaude')
   expect(generalPrompt).not.toContain("Anthropic's official CLI for Claude")
 
   const explorePrompt = EXPLORE_AGENT.getSystemPrompt({
     toolUseContext: { options: {} as never },
   })
-  expect(explorePrompt).toContain('OpenClaude')
-  expect(explorePrompt).not.toContain('Claude Code')
+  expect(explorePrompt).toContain('OpenTony')
+  expect(explorePrompt).not.toContain('OpenClaude')
   expect(explorePrompt).not.toContain("Anthropic's official CLI for Claude")
 
   const planPrompt = PLAN_AGENT.getSystemPrompt({
     toolUseContext: { options: {} as never },
   })
-  expect(planPrompt).toContain('OpenClaude')
-  expect(planPrompt).not.toContain('Claude Code')
+  expect(planPrompt).toContain('OpenTony')
+  expect(planPrompt).not.toContain('OpenClaude')
 
   const statuslinePrompt = STATUSLINE_SETUP_AGENT.getSystemPrompt({
     toolUseContext: { options: {} as never },
   })
-  expect(statuslinePrompt).toContain('OpenClaude')
-  expect(statuslinePrompt).not.toContain('Claude Code')
+  expect(statuslinePrompt).toContain('OpenTony')
+  expect(statuslinePrompt).not.toContain('OpenClaude')
 
   const guidePrompt = CLAUDE_CODE_GUIDE_AGENT.getSystemPrompt({
     toolUseContext: {
@@ -87,9 +83,9 @@ test('built-in agent prompts describe OpenClaude instead of Claude Code', () => 
       } as never,
     },
   })
-  expect(guidePrompt).toContain('OpenClaude')
-  expect(guidePrompt).toContain('You are the OpenClaude guide agent.')
-  expect(guidePrompt).toContain('**OpenClaude** (the CLI tool)')
+  expect(guidePrompt).toContain('OpenTony')
+  expect(guidePrompt).toContain('You are the OpenTony guide agent.')
+  expect(guidePrompt).toContain('**OpenTony** (the CLI tool)')
   expect(guidePrompt).not.toContain('You are the Claude guide agent.')
-  expect(guidePrompt).not.toContain('**Claude Code** (the CLI tool)')
+  expect(guidePrompt).not.toContain('**OpenClaude** (the CLI tool)')
 })

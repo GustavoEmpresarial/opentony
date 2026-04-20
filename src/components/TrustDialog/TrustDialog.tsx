@@ -5,7 +5,8 @@ import { logEvent } from 'src/services/analytics/index.js';
 import { setSessionTrustAccepted } from '../../bootstrap/state.js';
 import type { Command } from '../../commands.js';
 import { useExitOnCtrlCDWithKeybindings } from '../../hooks/useExitOnCtrlCDWithKeybindings.js';
-import { Box, Link, Text } from '../../ink.js';
+import { Box, Text } from '../../ink.js';
+import { t, tf } from '../../i18n/index.js';
 import { useKeybinding } from '../../keybindings/useKeybinding.js';
 import { getMcpConfigsByScope } from '../../services/mcp/config.js';
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js';
@@ -201,65 +202,64 @@ export function TrustDialog(t0) {
     return null;
   }
   let t16;
-  let t17;
-  let t18;
   if ($[20] === Symbol.for("react.memo_cache_sentinel")) {
     t16 = <Text bold={true}>{getFsImplementation().cwd()}</Text>;
-    t17 = <Text>Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what{"'"}s in this folder first.</Text>;
-    t18 = <Text>Claude Code{"'"}ll be able to read, edit, and execute files here.</Text>;
     $[20] = t16;
-    $[21] = t17;
-    $[22] = t18;
   } else {
     t16 = $[20];
-    t17 = $[21];
-    t18 = $[22];
   }
+  const t17 = <Text>{t('trustDialog.body')}</Text>;
+  const t18 = <Text>{t('trustDialog.bodyDetail')}</Text>;
   let t19;
-  if ($[23] === Symbol.for("react.memo_cache_sentinel")) {
-    t19 = <Text dimColor={true}><Link url="https://code.claude.com/docs/en/security">Security guide</Link></Text>;
-    $[23] = t19;
+  if ($[21] === Symbol.for("react.memo_cache_sentinel")) {
+    t19 = <Text dimColor={true}>{t('trustDialog.reviewHint')}</Text>;
+    $[21] = t19;
   } else {
-    t19 = $[23];
+    t19 = $[21];
   }
   let t20;
-  if ($[24] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[22] === Symbol.for("react.memo_cache_sentinel")) {
     t20 = [{
-      label: "Yes, I trust this folder",
+      label: t('trustDialog.trustYes'),
       value: "enable_all"
     }, {
-      label: "No, exit",
+      label: t('trustDialog.trustNo'),
       value: "exit"
     }];
-    $[24] = t20;
+    $[22] = t20;
   } else {
-    t20 = $[24];
+    t20 = $[22];
   }
   let t21;
-  if ($[25] !== onChange) {
+  if ($[23] !== onChange) {
     t21 = <Select options={t20} onChange={value_0 => onChange(value_0 as 'enable_all' | 'exit')} onCancel={() => onChange("exit")} />;
-    $[25] = onChange;
-    $[26] = t21;
+    $[23] = onChange;
+    $[24] = t21;
   } else {
-    t21 = $[26];
+    t21 = $[24];
   }
   let t22;
-  if ($[27] !== exitState.keyName || $[28] !== exitState.pending) {
-    t22 = <Text dimColor={true}>{exitState.pending ? <>Press {exitState.keyName} again to exit</> : <>Enter to confirm · Esc to cancel</>}</Text>;
-    $[27] = exitState.keyName;
-    $[28] = exitState.pending;
-    $[29] = t22;
+  if ($[25] !== exitState.keyName || $[26] !== exitState.pending) {
+    t22 = <Text dimColor={true}>{exitState.pending ? tf('common.pressAgainToExit', {
+      key: exitState.keyName
+    }) : t('trustDialog.confirmHint')}</Text>;
+    $[25] = exitState.keyName;
+    $[26] = exitState.pending;
+    $[27] = t22;
   } else {
-    t22 = $[29];
+    t22 = $[27];
   }
   let t23;
-  if ($[30] !== t21 || $[31] !== t22) {
-    t23 = <PermissionDialog color="warning" titleColor="warning" title="Accessing workspace:"><Box flexDirection="column" gap={1} paddingTop={1}>{t16}{t17}{t18}{t19}{t21}{t22}</Box></PermissionDialog>;
-    $[30] = t21;
-    $[31] = t22;
-    $[32] = t23;
+  if ($[28] !== t17 || $[29] !== t18 || $[30] !== t19 || $[31] !== t21 || $[32] !== t22) {
+    t23 = <PermissionDialog color="warning" titleColor="warning" title={t('trustDialog.title')}><Box flexDirection="column" gap={1} paddingTop={1}>{t16}{t17}{t18}{t19}{t21}{t22}</Box></PermissionDialog>;
+    $[28] = t17;
+    $[29] = t18;
+    $[30] = t19;
+    $[31] = t21;
+    $[32] = t22;
+    $[33] = t23;
   } else {
-    t23 = $[32];
+    t23 = $[33];
   }
   return t23;
 }

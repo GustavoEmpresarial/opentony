@@ -5,6 +5,8 @@ import type {
 } from '@anthropic-ai/sdk/resources/index.mjs'
 import type { CanUseToolFn } from './hooks/useCanUseTool.js'
 import { FallbackTriggeredError } from './services/api/withRetry.js'
+import { AutonomyOrchestrator } from './services/autonomy/AutonomyOrchestrator.js'
+import { RoutingPolicyEngine } from './services/routing/RoutingPolicyEngine.js'
 import {
   calculateTokenWarningState,
   isAutoCompactEnabled,
@@ -297,6 +299,7 @@ async function* queryLoop(
   // Snapshot immutable env/statsig/session state once at entry. See QueryConfig
   // for what's included and why feature() gates are intentionally excluded.
   const config = buildQueryConfig()
+  const autonomyOrchestrator = new AutonomyOrchestrator()
 
   // Fired once per user turn — the prompt is invariant across loop iterations,
   // so per-iteration firing would ask sideQuery the same question N times.
@@ -360,6 +363,18 @@ async function* queryLoop(
 
     const queryChainIdForAnalytics =
       queryTracking.chainId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
+    const latestObjective = [...messages]
+      .reverse()
+      .find(
+        message =>
+          message.type === 'user' && typeof message.message.content === 'string',
+      )
+    autonomyOrchestrator.begin(
+      queryTracking.chainId,
+      latestObjective && typeof latestObjective.message.content === 'string'
+        ? latestObjective.message.content.slice(0, 240)
+        : 'autonomous runtime task',
+    )
 
     toolUseContext = {
       ...toolUseContext,
@@ -367,6 +382,17 @@ async function* queryLoop(
     }
 
     let messagesForQuery = [...getMessagesAfterCompactBoundary(messages)]
+    const autonomyInstruction = autonomyOrchestrator.buildInstruction(
+      queryTracking.chainId,
+    )
+    if (autonomyInstruction) {
+      messagesForQuery.push(
+        createUserMessage({
+          content: autonomyInstruction,
+          isMeta: true,
+        }),
+      )
+    }
 
     let tracking = autoCompactTracking
 
@@ -586,6 +612,18 @@ async function* queryLoop(
         permissionMode === 'plan' &&
         doesMostRecentAssistantMessageExceed200k(messagesForQuery),
     })
+    const routingEngine = new RoutingPolicyEngine()
+    const routingPlan = routingEngine.buildPlan({
+      querySource,
+      currentModel,
+      currentProviderOverride: toolUseContext.options.providerOverride,
+      fallbackModel,
+    })
+    let currentRouteIndex = 0
+    let currentProviderOverride = routingPlan.routes[0]?.providerOverride
+    if (currentProviderOverride) {
+      toolUseContext.options.providerOverride = currentProviderOverride
+    }
 
     queryCheckpoint('query_setup_end')
 
@@ -683,6 +721,11 @@ async function* queryLoop(
     let attemptWithFallback = true
 
     queryCheckpoint('query_api_loop_start')
+    autonomyOrchestrator.transition(
+      queryTracking.chainId,
+      'executing',
+      `Attempting with model ${currentModel}`,
+    )
     try {
       while (attemptWithFallback) {
         attemptWithFallback = false
@@ -707,7 +750,14 @@ async function* queryLoop(
               toolChoice: undefined,
               isNonInteractiveSession:
                 toolUseContext.options.isNonInteractiveSession,
-              fallbackModel,
+              fallbackModel:
+                routingPlan.routes[currentRouteIndex + 1]?.model ?? fallbackModel,
+              fallbackRoutes: routingPlan.routes
+                .slice(currentRouteIndex + 1)
+                .map(route => ({
+                  model: route.model,
+                  providerOverride: route.providerOverride,
+                })),
               onStreamingFallback: () => {
                 streamingFallbackOccured = true
               },
@@ -729,7 +779,7 @@ async function* queryLoop(
               skipCacheWrite,
               agentId: toolUseContext.agentId,
               addNotification: toolUseContext.addNotification,
-              providerOverride: toolUseContext.options.providerOverride,
+              providerOverride: currentProviderOverride,
               ...(params.taskBudget && {
                 taskBudget: {
                   total: params.taskBudget.total,
@@ -925,9 +975,28 @@ async function* queryLoop(
             }
           }
         } catch (innerError) {
-          if (innerError instanceof FallbackTriggeredError && fallbackModel) {
+          if (innerError instanceof FallbackTriggeredError) {
+            autonomyOrchestrator.transition(
+              queryTracking.chainId,
+              'correcting',
+              `Failover from ${innerError.originalModel} to ${innerError.fallbackModel}`,
+            )
+            const nextRoute = innerError.nextRoute ?? {
+              model: innerError.fallbackModel,
+            }
+            const resolvedRouteIndex = routingPlan.routes.findIndex(
+              route =>
+                route.model === nextRoute.model &&
+                route.providerOverride?.baseURL ===
+                  nextRoute.providerOverride?.baseURL,
+            )
+            currentRouteIndex =
+              resolvedRouteIndex >= 0
+                ? resolvedRouteIndex
+                : Math.min(currentRouteIndex + 1, routingPlan.routes.length - 1)
             // Fallback was triggered - switch model and retry
-            currentModel = fallbackModel
+            currentModel = nextRoute.model
+            currentProviderOverride = nextRoute.providerOverride
             attemptWithFallback = true
 
             // Clear assistant messages since we'll retry the entire request
@@ -953,7 +1022,8 @@ async function* queryLoop(
             }
 
             // Update tool use context with new model
-            toolUseContext.options.mainLoopModel = fallbackModel
+            toolUseContext.options.mainLoopModel = currentModel
+            toolUseContext.options.providerOverride = currentProviderOverride
 
             // Thinking signatures are model-bound: replaying a protected-thinking
             // block (e.g. capybara) to an unprotected fallback (e.g. opus) 400s.
@@ -964,7 +1034,7 @@ async function* queryLoop(
               original_model:
                 innerError.originalModel as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
               fallback_model:
-                fallbackModel as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+                currentModel as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
               entrypoint:
                 'cli' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
               queryChainId: queryChainIdForAnalytics,
@@ -984,6 +1054,11 @@ async function* queryLoop(
         }
       }
     } catch (error) {
+      autonomyOrchestrator.transition(
+        queryTracking.chainId,
+        'correcting',
+        `Execution error: ${error instanceof Error ? error.message : String(error)}`,
+      )
       logError(error)
       const errorMessage =
         error instanceof Error ? error.message : String(error)
@@ -1091,6 +1166,11 @@ async function* queryLoop(
     }
 
     if (!needsFollowUp) {
+      autonomyOrchestrator.transition(
+        queryTracking.chainId,
+        'verifying',
+        'No tool follow-up required; verifying completion conditions',
+      )
       const lastMessage = assistantMessages.at(-1)
 
       // Prompt-too-long recovery: the streaming loop withheld the error
@@ -1462,6 +1542,11 @@ async function* queryLoop(
         }
       }
 
+      autonomyOrchestrator.transition(
+        queryTracking.chainId,
+        'completed',
+        'Turn completed successfully',
+      )
       return { reason: 'completed' }
     }
 

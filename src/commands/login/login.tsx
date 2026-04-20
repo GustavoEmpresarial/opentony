@@ -27,6 +27,7 @@ import {
   resetBypassPermissionsCheck,
 } from '../../utils/permissions/bypassPermissionsKillswitch.js'
 import { resetUserCache } from '../../utils/user.js'
+import { t, tf } from '../../i18n/index.js'
 
 type LoginCompletion =
   | ConsoleOAuthFlowResult
@@ -42,7 +43,7 @@ export async function call(
     <Login
       onDone={async result => {
         if (result.type === 'cancel') {
-          onDone('Login interrupted')
+          onDone(t('login.interrupted'))
           return
         }
 
@@ -91,7 +92,7 @@ export async function call(
           authVersion: prev.authVersion + 1,
         }))
 
-        onDone('Login successful')
+        onDone(t('login.successful'))
       }}
     />
   )
@@ -105,12 +106,12 @@ export function Login(props: {
 
   return (
     <Dialog
-      title="Login"
+      title={t('login.title')}
       onCancel={() => props.onDone({ type: 'cancel' }, mainLoopModel)}
       color="permission"
       inputGuide={exitState =>
         exitState.pending ? (
-          <Text>Press {exitState.keyName} again to exit</Text>
+          <Text>{tf('login.pressAgainToExit', { key: exitState.keyName })}</Text>
         ) : (
           <ConfigurableShortcutHint
             action="confirm:no"

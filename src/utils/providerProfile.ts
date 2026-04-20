@@ -22,6 +22,11 @@ import {
   sanitizeApiKey,
   sanitizeProviderConfigValue,
 } from './providerSecrets.js'
+import {
+  APP_KV_NAMESPACE_PROVIDER_PROFILE,
+  deleteAppKv,
+  upsertAppKvJson,
+} from '../persistence/sqlite/index.js'
 
 export {
   maskSecretForDisplay,
@@ -30,7 +35,7 @@ export {
   sanitizeProviderConfigValue,
 } from './providerSecrets.js'
 
-export const PROFILE_FILE_NAME = '.openclaude-profile.json'
+export const PROFILE_FILE_NAME = '.opentony-profile.json'
 export const DEFAULT_GEMINI_BASE_URL =
   'https://generativelanguage.googleapis.com/v1beta/openai'
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.0-flash'
@@ -47,6 +52,7 @@ const PROFILE_ENV_KEYS = [
   'OPENAI_BASE_URL',
   'OPENAI_MODEL',
   'OPENAI_API_KEY',
+  'OLLAMA_API_KEY',
   'CODEX_API_KEY',
   'CODEX_CREDENTIAL_SOURCE',
   'CHATGPT_ACCOUNT_ID',
@@ -70,6 +76,7 @@ const PROFILE_ENV_KEYS = [
 
 const SECRET_ENV_KEYS = [
   'OPENAI_API_KEY',
+  'OLLAMA_API_KEY',
   'CODEX_API_KEY',
   'GEMINI_API_KEY',
   'GOOGLE_API_KEY',
@@ -78,12 +85,22 @@ const SECRET_ENV_KEYS = [
   'MISTRAL_API_KEY',
 ] as const
 
-export type ProviderProfile = 'openai' | 'ollama' | 'codex' | 'gemini' | 'atomic-chat' | 'nvidia-nim' | 'minimax' | 'mistral'
+export type ProviderProfile =
+  | 'openai'
+  | 'ollama'
+  | 'ollama-cloud'
+  | 'codex'
+  | 'gemini'
+  | 'atomic-chat'
+  | 'nvidia-nim'
+  | 'minimax'
+  | 'mistral'
 
 export type ProfileEnv = {
   OPENAI_BASE_URL?: string
   OPENAI_MODEL?: string
   OPENAI_API_KEY?: string
+  OLLAMA_API_KEY?: string
   CODEX_API_KEY?: string
   CODEX_CREDENTIAL_SOURCE?: 'oauth' | 'existing'
   CHATGPT_ACCOUNT_ID?: string
@@ -112,6 +129,7 @@ export type ProfileFile = {
 type SecretValueSource = Partial<
   Record<
     | 'OPENAI_API_KEY'
+    | 'OLLAMA_API_KEY'
     | 'CODEX_API_KEY'
     | 'GEMINI_API_KEY'
     | 'GOOGLE_API_KEY'
@@ -139,6 +157,7 @@ export function isProviderProfile(value: unknown): value is ProviderProfile {
   return (
     value === 'openai' ||
     value === 'ollama' ||
+    value === 'ollama-cloud' ||
     value === 'codex' ||
     value === 'gemini' ||
     value === 'atomic-chat' ||
@@ -158,6 +177,48 @@ export function buildOllamaProfileEnv(
   return {
     OPENAI_BASE_URL: options.getOllamaChatBaseUrl(options.baseUrl ?? undefined),
     OPENAI_MODEL: model,
+  }
+}
+
+const DEFAULT_OLLAMA_CLOUD_CHAT_URL = 'https://ollama.com/v1'
+const DEFAULT_OLLAMA_CLOUD_MODEL = 'gpt-oss:120b'
+
+export function buildOllamaCloudProfileEnv(options: {
+  model?: string | null
+  baseUrl?: string | null
+  apiKey?: string | null
+  processEnv?: NodeJS.ProcessEnv
+}): ProfileEnv | null {
+  const processEnv = options.processEnv ?? process.env
+  const key = sanitizeApiKey(
+    options.apiKey ??
+      processEnv.OLLAMA_API_KEY ??
+      processEnv.OPENAI_API_KEY,
+  )
+  if (!key) {
+    return null
+  }
+
+  const secretSource: SecretValueSource = {
+    OPENAI_API_KEY: key,
+    OLLAMA_API_KEY: key,
+  }
+
+  const base =
+    sanitizeProviderConfigValue(options.baseUrl, secretSource) ||
+    sanitizeProviderConfigValue(processEnv.OPENAI_BASE_URL, secretSource) ||
+    DEFAULT_OLLAMA_CLOUD_CHAT_URL
+
+  const model =
+    sanitizeProviderConfigValue(options.model, secretSource) ||
+    sanitizeProviderConfigValue(processEnv.OPENAI_MODEL, secretSource) ||
+    DEFAULT_OLLAMA_CLOUD_MODEL
+
+  return {
+    OPENAI_BASE_URL: base.replace(/\/+$/, ''),
+    OPENAI_MODEL: model,
+    OPENAI_API_KEY: key,
+    OLLAMA_API_KEY: key,
   }
 }
 
@@ -480,12 +541,28 @@ export function saveProfileFile(
     encoding: 'utf8',
     mode: 0o600,
   })
+  try {
+    const workspaceKey = resolve(options?.cwd ?? process.cwd())
+    upsertAppKvJson(
+      APP_KV_NAMESPACE_PROVIDER_PROFILE,
+      workspaceKey,
+      JSON.stringify(profileFile),
+    )
+  } catch {
+    // SQLite is a secondary mirror; JSON write is authoritative.
+  }
   return filePath
 }
 
 export function deleteProfileFile(options?: ProfileFileLocation): string {
   const filePath = resolveProfileFilePath(options)
   rmSync(filePath, { force: true })
+  try {
+    const workspaceKey = resolve(options?.cwd ?? process.cwd())
+    deleteAppKv(APP_KV_NAMESPACE_PROVIDER_PROFILE, workspaceKey)
+  } catch {
+    // ignore mirror cleanup failures
+  }
   return filePath
 }
 
@@ -721,6 +798,40 @@ export async function buildLaunchEnv(options: {
       (await resolveOllamaModel(options.goal))
 
     delete env.OPENAI_API_KEY
+    delete env.OLLAMA_API_KEY
+    delete env.CODEX_API_KEY
+    delete env.CHATGPT_ACCOUNT_ID
+    delete env.CODEX_ACCOUNT_ID
+
+    return env
+  }
+
+  if (options.profile === 'ollama-cloud') {
+    const shellOllamaKey = sanitizeApiKey(
+      processEnv.OLLAMA_API_KEY ?? processEnv.OPENAI_API_KEY,
+    )
+    const persistedOllamaKey = sanitizeApiKey(
+      persistedEnv.OLLAMA_API_KEY ?? persistedEnv.OPENAI_API_KEY,
+    )
+    const key = shellOllamaKey || persistedOllamaKey
+
+    env.OPENAI_BASE_URL =
+      shellOpenAIBaseUrl ||
+      persistedOpenAIBaseUrl ||
+      DEFAULT_OLLAMA_CLOUD_CHAT_URL
+    env.OPENAI_MODEL =
+      shellOpenAIModel ||
+      persistedOpenAIModel ||
+      DEFAULT_OLLAMA_CLOUD_MODEL
+
+    if (key) {
+      env.OPENAI_API_KEY = key
+      env.OLLAMA_API_KEY = key
+    } else {
+      delete env.OPENAI_API_KEY
+      delete env.OLLAMA_API_KEY
+    }
+
     delete env.CODEX_API_KEY
     delete env.CHATGPT_ACCOUNT_ID
     delete env.CODEX_ACCOUNT_ID
@@ -824,10 +935,24 @@ export async function buildStartupEnvFromProfile(options?: {
   const processEnv = options?.processEnv ?? process.env
   const persisted = options?.persisted ?? loadProfileFile()
 
-  // Saved /provider profiles should still win over provider-manager env that was
-  // auto-applied during startup. Only explicit shell/flag provider selection
-  // should bypass the persisted startup profile.
-  const profileManagedEnv = processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1'
+  // When provider-manager already applied an active saved profile for this
+  // process, keep it. This is the user's latest explicit /provider choice and
+  // should persist across restarts instead of being overridden by legacy
+  // startup profile file state.
+  const profileManagedEnv =
+    processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED === '1'
+  // Provider-manager applied env should win, except when the ID marks a
+  // startup-restored profile (`saved_ollama`) that still needs merging with
+  // the persisted `.opentony-profile.json` openai transport.
+  if (
+    profileManagedEnv &&
+    processEnv.CLAUDE_CODE_PROVIDER_PROFILE_ENV_APPLIED_ID !== 'saved_ollama'
+  ) {
+    return processEnv
+  }
+
+  // Only explicit shell/flag provider selection should bypass persisted
+  // startup profile resolution.
   if (hasExplicitProviderSelection(processEnv) && !profileManagedEnv) {
     return processEnv
   }
@@ -853,7 +978,7 @@ export async function buildStartupEnvFromProfile(options?: {
     persisted,
     goal:
       options?.goal ??
-      normalizeRecommendationGoal(processEnv.OPENCLAUDE_PROFILE_GOAL),
+      normalizeRecommendationGoal(processEnv.OPENTONY_PROFILE_GOAL),
     processEnv: launchProcessEnv,
     getOllamaChatBaseUrl:
       options?.getOllamaChatBaseUrl ?? getOllamaChatBaseUrl,
@@ -894,7 +1019,7 @@ export async function applySavedProfileToCurrentSession(options: {
   const nextEnv = await buildLaunchEnv({
     profile: options.profileFile.profile,
     persisted: options.profileFile,
-    goal: normalizeRecommendationGoal(processEnv.OPENCLAUDE_PROFILE_GOAL),
+    goal: normalizeRecommendationGoal(processEnv.OPENTONY_PROFILE_GOAL),
     processEnv: baseEnv,
     getOllamaChatBaseUrl,
     readGeminiAccessToken,

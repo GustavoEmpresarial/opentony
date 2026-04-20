@@ -17,6 +17,7 @@ import { Byline } from './design-system/Byline.js';
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js';
 import { getColorModuleUnavailableReason, getSyntaxTheme } from './StructuredDiff/colorDiff.js';
 import { StructuredDiff } from './StructuredDiff.js';
+import { getUiLocale, t } from '../i18n/index.js';
 
 type StructuredDiffComponent = React.ComponentType<{
   patch: StructuredPatchHunk
@@ -68,6 +69,7 @@ export function ThemePicker({
   onCancel: onCancelProp,
 }: ThemePickerProps) {
   const [theme] = useTheme();
+  const isPt = getUiLocale() === 'pt'
   const themeSetting = useThemeSetting();
   const { columns } = useTerminalSize();
   const colorModuleUnavailableReason = React.useMemo(
@@ -115,27 +117,27 @@ export function ThemePicker({
   const themeOptions = React.useMemo(
     () => [
       ...(feature("AUTO_THEME")
-        ? [{ label: "Auto (match terminal)", value: "auto" as const }]
+        ? [{ label: t('settings.theme.auto'), value: "auto" as const }]
         : []), { 
-        label: "Dark mode",
+        label: t('settings.theme.dark'),
         value: "dark" as const 
       }, { 
-        label: "Light mode",
+        label: t('settings.theme.light'),
         value: "light" as const 
       }, {
-        label: "Dark mode (colorblind-friendly)",
+        label: t('settings.theme.dark-daltonized'),
         value: "dark-daltonized" as const,
       }, {
-        label: "Light mode (colorblind-friendly)",
+        label: t('settings.theme.light-daltonized'),
         value: "light-daltonized" as const,
       }, { 
-        label: "Dark mode (ANSI colors only)",
+        label: t('settings.theme.dark-ansi'),
         value: "dark-ansi" as const 
       }, {
-        label: "Light mode (ANSI colors only)",
+        label: t('settings.theme.light-ansi'),
         value: "light-ansi" as const 
       },],
-    [],
+    [isPt],
   )
 
   const handleRowFocus = React.useCallback(
@@ -164,24 +166,32 @@ export function ThemePicker({
 
   const syntaxHint =
     colorModuleUnavailableReason === 'env'
-      ? `Syntax highlighting disabled (via CLAUDE_CODE_SYNTAX_HIGHLIGHT=${process.env.CLAUDE_CODE_SYNTAX_HIGHLIGHT})`
+      ? isPt
+        ? `Realce de sintaxe desativado (via CLAUDE_CODE_SYNTAX_HIGHLIGHT=${process.env.CLAUDE_CODE_SYNTAX_HIGHLIGHT})`
+        : `Syntax highlighting disabled (via CLAUDE_CODE_SYNTAX_HIGHLIGHT=${process.env.CLAUDE_CODE_SYNTAX_HIGHLIGHT})`
       : syntaxHighlightingDisabled
-        ? `Syntax highlighting disabled (${syntaxToggleShortcut} to enable)`
+        ? isPt
+          ? `Realce de sintaxe desativado (${syntaxToggleShortcut} para ativar)`
+          : `Syntax highlighting disabled (${syntaxToggleShortcut} to enable)`
         : syntaxTheme
-          ? `Syntax theme: ${syntaxTheme.theme}${syntaxTheme.source ? ` (from ${syntaxTheme.source})` : ''} (${syntaxToggleShortcut} to disable)`
-          : `Syntax highlighting enabled (${syntaxToggleShortcut} to disable)`
+          ? isPt
+            ? `Tema de sintaxe: ${syntaxTheme.theme}${syntaxTheme.source ? ` (de ${syntaxTheme.source})` : ''} (${syntaxToggleShortcut} para desativar)`
+            : `Syntax theme: ${syntaxTheme.theme}${syntaxTheme.source ? ` (from ${syntaxTheme.source})` : ''} (${syntaxToggleShortcut} to disable)`
+          : isPt
+            ? `Realce de sintaxe ativado (${syntaxToggleShortcut} para desativar)`
+            : `Syntax highlighting enabled (${syntaxToggleShortcut} to disable)`
 
   const header = showIntroText ? (
-    <Text>{"Let's get started."}</Text>
+    <Text>{isPt ? 'Vamos começar.' : "Let's get started."}</Text>
   ) : (
     <Text bold color="permission">
-      Theme
+      {isPt ? 'Tema' : 'Theme'}
     </Text>
   )
 
   const introBlock = (
     <Box flexDirection="column">
-      <Text bold>Choose the text style that looks best with your terminal</Text>
+      <Text bold>{isPt ? 'Escolha o estilo de texto que fica melhor no seu terminal' : 'Choose the text style that looks best with your terminal'}</Text>
       {helpText && !showHelpTextBelow ? (
         <Text dimColor>{helpText}</Text>
       ) : null}
@@ -243,11 +253,11 @@ export function ThemePicker({
           <Box marginTop={1}>
             <Text dimColor italic>
               {exitState.pending ? (
-                <>Press {exitState.keyName} again to exit</>
+                <>{isPt ? `Pressione ${exitState.keyName} novamente para sair` : `Press ${exitState.keyName} again to exit`}</>
               ) : (
                 <Byline>
-                  <KeyboardShortcutHint shortcut="Enter" action="select" />
-                  <KeyboardShortcutHint shortcut="Esc" action="cancel" />
+                  <KeyboardShortcutHint shortcut="Enter" action={t('settings.shortcut.select')} />
+                  <KeyboardShortcutHint shortcut="Esc" action={t('settings.shortcut.cancel')} />
                 </Byline>
               )}
             </Text>

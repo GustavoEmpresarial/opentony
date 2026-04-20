@@ -1,15 +1,18 @@
 import { c as _c } from "react-compiler-runtime";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS, logEvent } from 'src/services/analytics/index.js';
+import { getUiLocale, setUiLocale as setGlobalUiLocale, t, tf } from '../i18n/index.js';
 import { setupTerminal, shouldOfferTerminalSetup } from '../commands/terminalSetup/terminalSetup.js';
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js';
 import { Box, Link, Newline, Text, useTheme } from '../ink.js';
 import { useKeybindings } from '../keybindings/useKeybinding.js';
+import { gracefulShutdown } from '../utils/gracefulShutdown.js';
 import { isAnthropicAuthEnabled } from '../utils/auth.js';
 import { normalizeApiKeyForConfig } from '../utils/authPortable.js';
 import { getCustomApiKeyStatus } from '../utils/config.js';
 import { env } from '../utils/env.js';
 import { isRunningOnHomespace } from '../utils/envUtils.js';
+import { updateSettingsForSource } from '../utils/settings/settings.js';
 import { PreflightStep } from '../utils/preflightChecks.js';
 import type { ThemeSetting } from '../utils/theme.js';
 import { ApproveApiKey } from './ApproveApiKey.js';
@@ -19,7 +22,7 @@ import { WelcomeV2 } from './LogoV2/WelcomeV2.js';
 import { PressEnterToContinue } from './PressEnterToContinue.js';
 import { ThemePicker } from './ThemePicker.js';
 import { OrderedList } from './ui/OrderedList.js';
-type StepId = 'preflight' | 'theme' | 'oauth' | 'api-key' | 'security' | 'terminal-setup';
+type StepId = 'intro' | 'preflight' | 'theme' | 'oauth' | 'api-key' | 'security' | 'terminal-setup';
 interface OnboardingStep {
   id: StepId;
   component: React.ReactNode;
@@ -27,6 +30,7 @@ interface OnboardingStep {
 type Props = {
   onDone(): void;
 };
+
 export function Onboarding({
   onDone
 }: Props): React.ReactNode {
@@ -55,39 +59,61 @@ export function Onboarding({
     setTheme(newTheme);
     goToNextStep();
   }
+
   const exitState = useExitOnCtrlCDWithKeybindings();
 
-  // Define all onboarding steps
+
+  const introStep = <Box flexDirection="column" gap={1} paddingLeft={1}>
+      <Text bold>{t('onboarding.initialSetupTitle')}</Text>
+      <Box flexDirection="column" width={72} gap={1}>
+        <Text dimColor wrap="wrap">
+          {t('onboarding.initialSetupBody')}
+        </Text>
+        <OrderedList>
+          <OrderedList.Item>
+            <Text>{t('onboarding.initialSetupItemTheme')}</Text>
+          </OrderedList.Item>
+          <OrderedList.Item>
+            <Text>{t('onboarding.initialSetupItemAccount')}</Text>
+          </OrderedList.Item>
+          <OrderedList.Item>
+            <Text>{t('onboarding.initialSetupItemSecurity')}</Text>
+          </OrderedList.Item>
+        </OrderedList>
+        <Select
+          options={[{
+            label: t('onboarding.startGuidedSetup'),
+            value: 'start'
+          }]}
+          onChange={goToNextStep}
+          onCancel={() => {
+            void gracefulShutdown(0);
+          }}
+        />
+        <Text dimColor>
+          {exitState.pending
+            ? <>{tf('common.pressAgainToExit', {
+              key: exitState.keyName ?? ''
+            })}</>
+            : <>{t('onboarding.enterToBegin')}</>}
+        </Text>
+      </Box>
+    </Box>;
   const themeStep = <Box marginX={1}>
-      <ThemePicker onThemeSelect={handleThemeSelection} showIntroText={true} helpText="To change this later, run /theme" hideEscToCancel={true} skipExitHandling={true} // Skip exit handling as Onboarding already handles it
+      <ThemePicker onThemeSelect={handleThemeSelection} showIntroText={true} helpText={t('onboarding.themeHelp')} hideEscToCancel={true} skipExitHandling={true} // Skip exit handling as Onboarding already handles it
     />
     </Box>;
   const securityStep = <Box flexDirection="column" gap={1} paddingLeft={1}>
-      <Text bold>Security notes:</Text>
+      <Text bold>{t('onboarding.securityTitle')}</Text>
       <Box flexDirection="column" width={70}>
-        {/**
-         * OrderedList misnumbers items when rendering conditionally,
-         * so put all items in the if/else
-         */}
         <OrderedList>
           <OrderedList.Item>
-            <Text>Claude can make mistakes</Text>
-            <Text dimColor wrap="wrap">
-              You should always review Claude&apos;s responses, especially when
-              <Newline />
-              running code.
-              <Newline />
-            </Text>
+            <Text>{t('onboarding.securityItemMistakesTitle')}</Text>
+            <Text dimColor wrap="wrap">{t('onboarding.securityItemMistakesBody')}</Text>
           </OrderedList.Item>
           <OrderedList.Item>
-            <Text>
-              Due to prompt injection risks, only use it with code you trust
-            </Text>
-            <Text dimColor wrap="wrap">
-              For more details see:
-              <Newline />
-              <Link url="https://code.claude.com/docs/en/security" />
-            </Text>
+            <Text>{t('onboarding.securityItemTrustTitle')}</Text>
+            <Text dimColor wrap="wrap">{t('onboarding.securityItemTrustBody')}</Text>
           </OrderedList.Item>
         </OrderedList>
       </Box>
@@ -98,7 +124,7 @@ export function Onboarding({
   const apiKeyNeedingApproval = useMemo(() => {
     // Add API key step if needed
     // On homespace, ANTHROPIC_API_KEY is preserved in process.env for child
-    // processes but ignored by Claude Code itself (see auth.ts).
+    // processes but ignored by OpenTony itself (see auth.ts).
     if (!process.env.ANTHROPIC_API_KEY || isRunningOnHomespace() || !isAnthropicAuthEnabled()) {
       return '';
     }
@@ -114,6 +140,10 @@ export function Onboarding({
     goToNextStep();
   }
   const steps: OnboardingStep[] = [];
+  steps.push({
+    id: 'intro',
+    component: introStep
+  });
   if (oauthEnabled) {
     steps.push({
       id: 'preflight',
@@ -146,21 +176,22 @@ export function Onboarding({
     steps.push({
       id: 'terminal-setup',
       component: <Box flexDirection="column" gap={1} paddingLeft={1}>
-          <Text bold>Use Claude Code&apos;s terminal setup?</Text>
+          <Text bold>{t('onboarding.terminalSetupTitle')}</Text>
           <Box flexDirection="column" width={70} gap={1}>
             <Text>
-              For the optimal coding experience, enable the recommended settings
+              {t('onboarding.terminalSetupBody')}
               <Newline />
-              for your terminal:{' '}
-              {env.terminal === 'Apple_Terminal' ? 'Option+Enter for newlines and visual bell' : 'Shift+Enter for newlines'}
+              {env.terminal === 'Apple_Terminal'
+                ? t('onboarding.terminalSetupApple')
+                : t('onboarding.terminalSetupOther')}
             </Text>
             <Select options={[{
-            label: 'Yes, use recommended settings',
+            label: t('onboarding.terminalSetupYes'),
             value: 'install'
           }, {
-            label: 'No, maybe later with /terminal-setup',
+            label: t('onboarding.terminalSetupNo'),
             value: 'no'
-          }]} onChange={value => {
+          }]} onChange={(value: string) => {
             if (value === 'install') {
               // Errors already logged in setupTerminal, just swallow and proceed
               void setupTerminal(theme).catch(() => {}).finally(goToNextStep);
@@ -169,7 +200,11 @@ export function Onboarding({
             }
           }} onCancel={() => goToNextStep()} />
             <Text dimColor>
-              {exitState.pending ? <>Press {exitState.keyName} again to exit</> : <>Enter to confirm · Esc to skip</>}
+              {exitState.pending
+                ? <>{tf('common.pressAgainToExit', {
+                  key: exitState.keyName ?? ''
+                })}</>
+                : <>{t('onboarding.terminalSetupConfirm')}</>}
             </Text>
           </Box>
         </Box>
@@ -206,12 +241,14 @@ export function Onboarding({
       <Box flexDirection="column" marginTop={1}>
         {currentStep?.component}
         {exitState.pending && <Box padding={1}>
-            <Text dimColor>Press {exitState.keyName} again to exit</Text>
+            <Text dimColor>{tf('common.pressAgainToExit', {
+            key: exitState.keyName ?? ''
+          })}</Text>
           </Box>}
       </Box>
     </Box>;
 }
-export function SkippableStep(t0) {
+export function SkippableStep(t0: { skip: boolean; onSkip: () => void; children: React.ReactNode }) {
   const $ = _c(4);
   const {
     skip,

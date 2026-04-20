@@ -34,7 +34,7 @@ function parseLaunchOptions(argv: string[]): LaunchOptions {
   let requestedProfile: ProviderProfile | 'auto' | null = 'auto'
   const passthroughArgs: string[] = []
   let fast = false
-  let goal = normalizeRecommendationGoal(process.env.OPENCLAUDE_PROFILE_GOAL)
+  let goal = normalizeRecommendationGoal(process.env.OPENTONY_PROFILE_GOAL)
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
@@ -50,7 +50,17 @@ function parseLaunchOptions(argv: string[]): LaunchOptions {
       continue
     }
 
-    if ((lower === 'auto' || lower === 'openai' || lower === 'ollama' || lower === 'codex' || lower === 'gemini' || lower ==='mistral' || lower === 'atomic-chat') && requestedProfile === 'auto') {
+    if (
+      (lower === 'auto' ||
+        lower === 'openai' ||
+        lower === 'ollama' ||
+        lower === 'ollama-cloud' ||
+        lower === 'codex' ||
+        lower === 'gemini' ||
+        lower === 'mistral' ||
+        lower === 'atomic-chat') &&
+      requestedProfile === 'auto'
+    ) {
       requestedProfile = lower as ProviderProfile | 'auto'
       continue
     }
@@ -132,6 +142,8 @@ function printSummary(profile: ProviderProfile): void {
     console.log('Using configured Atomic Chat provider settings.')
   } else if (profile === 'ollama') {
     console.log('Using configured Ollama provider settings.')
+  } else if (profile === 'ollama-cloud') {
+    console.log('Using configured Ollama Cloud (ollama.com) provider settings.')
   } else {
     console.log('Using configured OpenAI-compatible provider settings.')
   }
@@ -141,7 +153,7 @@ async function main(): Promise<void> {
   const options = parseLaunchOptions(process.argv.slice(2))
   const requestedProfile = options.requestedProfile
   if (!requestedProfile) {
-    console.error('Usage: bun run scripts/provider-launch.ts [openai|ollama|codex|gemini|mistral|atomic-chat|mistral|auto] [--fast] [--goal <latency|balanced|coding>] [-- <cli args>]')
+    console.error('Usage: bun run scripts/provider-launch.ts [openai|ollama|ollama-cloud|codex|gemini|mistral|atomic-chat|auto] [--fast] [--goal <latency|balanced|coding>] [-- <cli args>]')
     process.exit(1)
   }
 
@@ -160,6 +172,22 @@ async function main(): Promise<void> {
     }
   } else {
     profile = requestedProfile
+  }
+
+  if (profile === 'ollama-cloud') {
+    const hasKey =
+      Boolean(
+        persisted?.profile === 'ollama-cloud' &&
+          (persisted.env.OPENAI_API_KEY || persisted.env.OLLAMA_API_KEY),
+      ) ||
+      Boolean(process.env.OLLAMA_API_KEY?.trim()) ||
+      Boolean(process.env.OPENAI_API_KEY?.trim())
+    if (!hasKey) {
+      console.error(
+        'ollama-cloud requires OLLAMA_API_KEY (or OPENAI_API_KEY). Create a key at https://ollama.com/settings/keys or run: bun run profile:init -- --provider ollama-cloud --api-key <key>',
+      )
+      process.exit(1)
+    }
   }
 
   if (

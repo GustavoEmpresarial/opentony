@@ -5,11 +5,12 @@
  * that the rest of the codebase uses for provider detection.
  *
  * Usage:
- *   openclaude --provider openai --model gpt-4o
- *   openclaude --provider gemini --model gemini-2.0-flash
- *   openclaude --provider mistral --model ministral-3b-latest
- *   openclaude --provider ollama --model llama3.2
- *   openclaude --provider anthropic   (default, no-op)
+ *   opentony --provider openai --model gpt-4o
+ *   opentony --provider gemini --model gemini-2.0-flash
+ *   opentony --provider mistral --model ministral-3b-latest
+ *   opentony --provider ollama --model llama3.2
+ *   opentony --provider ollama-cloud --model gpt-oss:120b
+ *   opentony --provider anthropic   (default, no-op)
  */
 
 export const VALID_PROVIDERS = [
@@ -21,6 +22,7 @@ export const VALID_PROVIDERS = [
   'bedrock',
   'vertex',
   'ollama',
+  'ollama-cloud',
   'nvidia-nim',
   'minimax',
 ] as const
@@ -130,6 +132,15 @@ export function applyProviderFlag(
       }
       if (!process.env.OPENAI_API_KEY) {
         process.env.OPENAI_API_KEY = 'ollama'
+      }
+      if (model) process.env.OPENAI_MODEL = model
+      break
+
+    case 'ollama-cloud':
+      process.env.CLAUDE_CODE_USE_OPENAI = '1'
+      process.env.OPENAI_BASE_URL ??= 'https://ollama.com/v1'
+      if (process.env.OLLAMA_API_KEY && !process.env.OPENAI_API_KEY) {
+        process.env.OPENAI_API_KEY = process.env.OLLAMA_API_KEY
       }
       if (model) process.env.OPENAI_MODEL = model
       break

@@ -6,6 +6,7 @@ import { getClaudeAIOAuthTokens, isClaudeAISubscriber } from '../../utils/auth.j
 import { openBrowser } from '../../utils/browser.js';
 import { logError } from '../../utils/log.js';
 import { Login } from '../login/login.js';
+import { t } from '../../i18n/index.js';
 export async function call(onDone: LocalJSXCommandOnDone, context: LocalJSXCommandContext): Promise<React.ReactNode | null> {
   try {
     // Check if user is already on the highest Max plan (20x)
@@ -19,19 +20,19 @@ export async function call(onDone: LocalJSXCommandOnDone, context: LocalJSXComma
         isMax20x = profile?.organization?.organization_type === 'claude_max' && profile?.organization?.rate_limit_tier === 'default_claude_max_20x';
       }
       if (isMax20x) {
-        setTimeout(onDone, 0, 'You are already on the highest Max subscription plan. For additional usage, run /login to switch to an API usage-billed account.');
+        setTimeout(onDone, 0, t('upgrade.alreadyMax'));
         return null;
       }
     }
     const url = 'https://claude.ai/upgrade/max';
     await openBrowser(url);
-    return <Login startingMessage={'Starting new login following /upgrade. Exit with Ctrl-C to use existing account.'} onDone={success => {
+    return <Login startingMessage={t('upgrade.startingNewLogin')} onDone={success => {
       context.onChangeAPIKey();
-      onDone(success ? 'Login successful' : 'Login interrupted');
+      onDone(success ? t('upgrade.loginSuccess') : t('upgrade.loginInterrupted'));
     }} />;
   } catch (error) {
     logError(error as Error);
-    setTimeout(onDone, 0, 'Failed to open browser. Please visit https://claude.ai/upgrade/max to upgrade.');
+    setTimeout(onDone, 0, t('upgrade.failedOpenBrowser'));
   }
   return null;
 }

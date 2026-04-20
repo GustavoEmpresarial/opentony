@@ -585,6 +585,10 @@ test('ProviderManager first-run Codex OAuth switches the current session after l
   await Bun.sleep(25)
   mounted.stdin.write('j')
   await Bun.sleep(25)
+  mounted.stdin.write('j')
+  await Bun.sleep(25)
+  mounted.stdin.write('j')
+  await Bun.sleep(25)
   mounted.stdin.write('\r')
 
   await waitForCondition(() => onDone.mock.calls.length > 0)
@@ -607,7 +611,7 @@ test('ProviderManager first-run Codex OAuth switches the current session after l
     expect.objectContaining({
       action: 'saved',
       message:
-        'Codex OAuth configured. OpenClaude switched to it for this session.',
+        'Codex OAuth configured. OpenTony switched to it for this session.',
     }),
   )
 
@@ -676,6 +680,10 @@ test('ProviderManager first-run Codex OAuth reports next-startup fallback when s
     frame => frame.includes('Set up provider') && frame.includes('Codex OAuth'),
   )
 
+  mounted.stdin.write('j')
+  await Bun.sleep(25)
+  mounted.stdin.write('j')
+  await Bun.sleep(25)
   mounted.stdin.write('j')
   await Bun.sleep(25)
   mounted.stdin.write('j')
@@ -775,6 +783,10 @@ test('ProviderManager does not hijack a manual Codex profile when OAuth credenti
     frame => frame.includes('Set up provider') && frame.includes('Codex OAuth'),
   )
 
+  mounted.stdin.write('j')
+  await Bun.sleep(25)
+  mounted.stdin.write('j')
+  await Bun.sleep(25)
   mounted.stdin.write('j')
   await Bun.sleep(25)
   mounted.stdin.write('j')

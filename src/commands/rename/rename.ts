@@ -17,6 +17,7 @@ import {
 } from '../../utils/sessionStorage.js'
 import { isTeammate } from '../../utils/teammate.js'
 import { generateSessionName } from './generateSessionName.js'
+import { t, tf } from '../../i18n/index.js'
 
 export async function call(
   onDone: LocalJSXCommandOnDone,
@@ -26,7 +27,7 @@ export async function call(
   // Prevent teammates from renaming - their names are set by team leader
   if (isTeammate()) {
     onDone(
-      'Cannot rename: This session is a swarm teammate. Teammate names are set by the team leader.',
+      t('rename.cannotRenameTeammate'),
       { display: 'system' },
     )
     return null
@@ -40,7 +41,7 @@ export async function call(
     )
     if (!generated) {
       onDone(
-        'Could not generate a name: no conversation context yet. Usage: /rename <name>',
+        t('rename.couldNotGenerate'),
         { display: 'system' },
       )
       return null
@@ -82,6 +83,6 @@ export async function call(
     },
   }))
 
-  onDone(`Session renamed to: ${newName}`, { display: 'system' })
+  onDone(tf('rename.success', { newName }), { display: 'system' })
   return null
 }

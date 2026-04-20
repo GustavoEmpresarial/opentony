@@ -16,6 +16,7 @@ import { ValidationErrorsList } from '../components/ValidationErrorsList.js';
 import { useSettingsErrors } from '../hooks/notifs/useSettingsErrors.js';
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js';
 import { Box, Text } from '../ink.js';
+import { t, tf } from '../i18n/index.js';
 import { useKeybindings } from '../keybindings/useKeybinding.js';
 import { useAppState } from '../state/AppState.js';
 import { getPluginErrorMessage } from '../types/plugin.js';
@@ -63,7 +64,7 @@ function DistTagsDisplay(t0) {
   if (!distTags.latest) {
     let t1;
     if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-      t1 = <Text dimColor={true}>└ Failed to fetch versions</Text>;
+      t1 = <Text dimColor={true}>└ {t('doctor.failedFetchVersions')}</Text>;
       $[0] = t1;
     } else {
       t1 = $[0];
@@ -72,7 +73,9 @@ function DistTagsDisplay(t0) {
   }
   let t1;
   if ($[1] !== distTags.stable) {
-    t1 = distTags.stable && <Text>└ Stable version: {distTags.stable}</Text>;
+    t1 = distTags.stable && <Text>└ {tf('doctor.stableVersion', {
+      version: distTags.stable
+    })}</Text>;
     $[1] = distTags.stable;
     $[2] = t1;
   } else {
@@ -80,7 +83,9 @@ function DistTagsDisplay(t0) {
   }
   let t2;
   if ($[3] !== distTags.latest) {
-    t2 = <Text>└ Latest version: {distTags.latest}</Text>;
+    t2 = <Text>└ {tf('doctor.latestVersion', {
+      version: distTags.latest
+    })}</Text>;
     $[3] = distTags.latest;
     $[4] = t2;
   } else {
@@ -98,7 +103,7 @@ function DistTagsDisplay(t0) {
   return t3;
 }
 export function Doctor(t0) {
-  const $ = _c(84);
+  const $ = _c(88);
   const {
     onDone
   } = t0;
@@ -222,7 +227,7 @@ export function Doctor(t0) {
   let t7;
   if ($[11] !== onDone) {
     t7 = () => {
-      onDone("Claude Code diagnostics dismissed", {
+      onDone(t('doctor.dismissed'), {
         display: "system"
       });
     };
@@ -256,7 +261,7 @@ export function Doctor(t0) {
   if (!diagnostic) {
     let t10;
     if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
-      t10 = <Pane><Text dimColor={true}>Checking installation status…</Text></Pane>;
+      t10 = <Pane><Text dimColor={true}>{t('doctor.loading')}</Text></Pane>;
       $[16] = t10;
     } else {
       t10 = $[16];
@@ -265,14 +270,17 @@ export function Doctor(t0) {
   }
   let t10;
   if ($[17] === Symbol.for("react.memo_cache_sentinel")) {
-    t10 = <Text bold={true}>Diagnostics</Text>;
+    t10 = <Text bold={true}>{t('doctor.diagnostics')}</Text>;
     $[17] = t10;
   } else {
     t10 = $[17];
   }
   let t11;
   if ($[18] !== diagnostic.installationType || $[19] !== diagnostic.version) {
-    t11 = <Text>└ Currently running: {diagnostic.installationType} ({diagnostic.version})</Text>;
+    t11 = <Text>└ {tf('doctor.currentlyRunning', {
+      installationType: diagnostic.installationType,
+      version: diagnostic.version
+    })}</Text>;
     $[18] = diagnostic.installationType;
     $[19] = diagnostic.version;
     $[20] = t11;
@@ -281,7 +289,9 @@ export function Doctor(t0) {
   }
   let t12;
   if ($[21] !== diagnostic.packageManager) {
-    t12 = diagnostic.packageManager && <Text>└ Package manager: {diagnostic.packageManager}</Text>;
+    t12 = diagnostic.packageManager && <Text>└ {tf('doctor.packageManager', {
+      packageManager: diagnostic.packageManager
+    })}</Text>;
     $[21] = diagnostic.packageManager;
     $[22] = t12;
   } else {
@@ -289,7 +299,9 @@ export function Doctor(t0) {
   }
   let t13;
   if ($[23] !== diagnostic.installationPath) {
-    t13 = <Text>└ Path: {diagnostic.installationPath}</Text>;
+    t13 = <Text>└ {tf('doctor.path', {
+      path: diagnostic.installationPath
+    })}</Text>;
     $[23] = diagnostic.installationPath;
     $[24] = t13;
   } else {
@@ -297,7 +309,9 @@ export function Doctor(t0) {
   }
   let t14;
   if ($[25] !== diagnostic.invokedBinary) {
-    t14 = <Text>└ Invoked: {diagnostic.invokedBinary}</Text>;
+    t14 = <Text>└ {tf('doctor.invoked', {
+      binary: diagnostic.invokedBinary
+    })}</Text>;
     $[25] = diagnostic.invokedBinary;
     $[26] = t14;
   } else {
@@ -305,17 +319,22 @@ export function Doctor(t0) {
   }
   let t15;
   if ($[27] !== diagnostic.configInstallMethod) {
-    t15 = <Text>└ Config install method: {diagnostic.configInstallMethod}</Text>;
+    t15 = <Text>└ {tf('doctor.configInstallMethod', {
+      method: diagnostic.configInstallMethod
+    })}</Text>;
     $[27] = diagnostic.configInstallMethod;
     $[28] = t15;
   } else {
     t15 = $[28];
   }
-  const t16 = diagnostic.ripgrepStatus.working ? "OK" : "Not working";
-  const t17 = diagnostic.ripgrepStatus.mode === "embedded" ? "bundled" : diagnostic.ripgrepStatus.mode === "builtin" ? "vendor" : diagnostic.ripgrepStatus.systemPath || "system";
+  const t16 = diagnostic.ripgrepStatus.working ? t('doctor.searchOk') : t('doctor.searchNotWorking');
+  const t17 = diagnostic.ripgrepStatus.mode === "embedded" ? t('doctor.searchSourceBundled') : diagnostic.ripgrepStatus.mode === "builtin" ? t('doctor.searchSourceVendor') : diagnostic.ripgrepStatus.systemPath || 'system';
   let t18;
   if ($[29] !== t16 || $[30] !== t17) {
-    t18 = <Text>└ Search: {t16} ({t17})</Text>;
+    t18 = <Text>└ {tf('doctor.search', {
+      status: t16,
+      source: t17
+    })}</Text>;
     $[29] = t16;
     $[30] = t17;
     $[31] = t18;
@@ -324,7 +343,9 @@ export function Doctor(t0) {
   }
   let t19;
   if ($[32] !== diagnostic.recommendation) {
-    t19 = diagnostic.recommendation && <><Text /><Text color="warning">Recommendation: {diagnostic.recommendation.split("\n")[0]}</Text><Text dimColor={true}>{diagnostic.recommendation.split("\n")[1]}</Text></>;
+    t19 = diagnostic.recommendation && <><Text /><Text color="warning">{tf('doctor.recommendation', {
+      text: diagnostic.recommendation.split("\n")[0]
+    })}</Text><Text dimColor={true}>{diagnostic.recommendation.split("\n")[1]}</Text></>;
     $[32] = diagnostic.recommendation;
     $[33] = t19;
   } else {
@@ -332,7 +353,7 @@ export function Doctor(t0) {
   }
   let t20;
   if ($[34] !== diagnostic.multipleInstallations) {
-    t20 = diagnostic.multipleInstallations.length > 1 && <><Text /><Text color="warning">Warning: Multiple installations found</Text>{diagnostic.multipleInstallations.map(_temp1)}</>;
+    t20 = diagnostic.multipleInstallations.length > 1 && <><Text /><Text color="warning">{t('doctor.multipleInstallations')}</Text>{diagnostic.multipleInstallations.map(_temp1)}</>;
     $[34] = diagnostic.multipleInstallations;
     $[35] = t20;
   } else {
@@ -348,7 +369,7 @@ export function Doctor(t0) {
   }
   let t22;
   if ($[38] !== errorsExcludingMcp) {
-    t22 = errorsExcludingMcp.length > 0 && <Box flexDirection="column" marginTop={1} marginBottom={1}><Text bold={true}>Invalid Settings</Text><ValidationErrorsList errors={errorsExcludingMcp} /></Box>;
+    t22 = errorsExcludingMcp.length > 0 && <Box flexDirection="column" marginTop={1} marginBottom={1}><Text bold={true}>{t('doctor.invalidSettings')}</Text><ValidationErrorsList errors={errorsExcludingMcp} /></Box>;
     $[38] = errorsExcludingMcp;
     $[39] = t22;
   } else {
@@ -373,15 +394,17 @@ export function Doctor(t0) {
   }
   let t24;
   if ($[51] === Symbol.for("react.memo_cache_sentinel")) {
-    t24 = <Text bold={true}>Updates</Text>;
+    t24 = <Text bold={true}>{t('doctor.updates')}</Text>;
     $[51] = t24;
   } else {
     t24 = $[51];
   }
-  const t25 = diagnostic.packageManager ? "Managed by package manager" : diagnostic.autoUpdates;
+  const t25 = diagnostic.packageManager ? t('doctor.managedByPackageManager') : diagnostic.autoUpdates;
   let t26;
   if ($[52] !== t25) {
-    t26 = <Text>└ Auto-updates:{" "}{t25}</Text>;
+    t26 = <Text>└ {tf('doctor.autoUpdates', {
+      value: t25
+    })}</Text>;
     $[52] = t25;
     $[53] = t26;
   } else {
@@ -389,114 +412,128 @@ export function Doctor(t0) {
   }
   let t27;
   if ($[54] !== diagnostic.hasUpdatePermissions) {
-    t27 = diagnostic.hasUpdatePermissions !== null && <Text>└ Update permissions:{" "}{diagnostic.hasUpdatePermissions ? "Yes" : "No (requires sudo)"}</Text>;
+    t27 = diagnostic.hasUpdatePermissions !== null && <Text>└ {tf('doctor.updatePermissions', {
+      value: diagnostic.hasUpdatePermissions ? t('doctor.updatePermissionsYes') : t('doctor.updatePermissionsNo')
+    })}</Text>;
     $[54] = diagnostic.hasUpdatePermissions;
     $[55] = t27;
   } else {
     t27 = $[55];
   }
   let t28;
-  if ($[56] === Symbol.for("react.memo_cache_sentinel")) {
-    t28 = <Text>└ Auto-update channel: {autoUpdatesChannel}</Text>;
-    $[56] = t28;
+  if ($[56] !== autoUpdatesChannel) {
+    t28 = <Text>└ {tf('doctor.autoUpdateChannel', {
+      channel: autoUpdatesChannel
+    })}</Text>;
+    $[56] = autoUpdatesChannel;
+    $[57] = t28;
   } else {
-    t28 = $[56];
+    t28 = $[57];
   }
   let t29;
-  if ($[57] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[58] === Symbol.for("react.memo_cache_sentinel")) {
     t29 = <Suspense fallback={null}><DistTagsDisplay promise={distTagsPromise} /></Suspense>;
-    $[57] = t29;
+    $[58] = t29;
   } else {
-    t29 = $[57];
+    t29 = $[58];
   }
   let t30;
-  if ($[58] !== t26 || $[59] !== t27) {
+  if ($[59] !== t26 || $[60] !== t27 || $[61] !== t28 || $[62] !== t29) {
     t30 = <Box flexDirection="column">{t24}{t26}{t27}{t28}{t29}</Box>;
-    $[58] = t26;
-    $[59] = t27;
-    $[60] = t30;
+    $[59] = t26;
+    $[60] = t27;
+    $[61] = t28;
+    $[62] = t29;
+    $[63] = t30;
   } else {
-    t30 = $[60];
+    t30 = $[63];
   }
   let t31;
   let t32;
   let t33;
   let t34;
-  if ($[61] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[64] === Symbol.for("react.memo_cache_sentinel")) {
     t31 = <SandboxDoctorSection />;
     t32 = <McpParsingWarnings />;
     t33 = <KeybindingWarnings />;
-    t34 = envValidationErrors.length > 0 && <Box flexDirection="column"><Text bold={true}>Environment Variables</Text>{envValidationErrors.map(_temp11)}</Box>;
-    $[61] = t31;
-    $[62] = t32;
-    $[63] = t33;
-    $[64] = t34;
+    t34 = envValidationErrors.length > 0 && <Box flexDirection="column"><Text bold={true}>{t('doctor.environmentVariables')}</Text>{envValidationErrors.map(_temp11)}</Box>;
+    $[64] = t31;
+    $[65] = t32;
+    $[66] = t33;
+    $[67] = t34;
   } else {
-    t31 = $[61];
-    t32 = $[62];
-    t33 = $[63];
-    t34 = $[64];
+    t31 = $[64];
+    t32 = $[65];
+    t33 = $[66];
+    t34 = $[67];
   }
   let t35;
-  if ($[65] !== versionLockInfo) {
-    t35 = versionLockInfo?.enabled && <Box flexDirection="column"><Text bold={true}>Version Locks</Text>{versionLockInfo.staleLocksCleaned > 0 && <Text dimColor={true}>└ Cleaned {versionLockInfo.staleLocksCleaned} stale lock(s)</Text>}{versionLockInfo.locks.length === 0 ? <Text dimColor={true}>└ No active version locks</Text> : versionLockInfo.locks.map(_temp12)}</Box>;
-    $[65] = versionLockInfo;
-    $[66] = t35;
+  if ($[68] !== versionLockInfo) {
+    t35 = versionLockInfo?.enabled && <Box flexDirection="column"><Text bold={true}>{t('doctor.versionLocks')}</Text>{versionLockInfo.staleLocksCleaned > 0 && <Text dimColor={true}>└ {tf('doctor.cleanedLocks', {
+      count: versionLockInfo.staleLocksCleaned
+    })}</Text>}{versionLockInfo.locks.length === 0 ? <Text dimColor={true}>└ {t('doctor.noActiveLocks')}</Text> : versionLockInfo.locks.map(_temp12)}</Box>;
+    $[68] = versionLockInfo;
+    $[69] = t35;
   } else {
-    t35 = $[66];
+    t35 = $[69];
   }
   let t36;
-  if ($[67] !== agentInfo) {
-    t36 = agentInfo?.failedFiles && agentInfo.failedFiles.length > 0 && <Box flexDirection="column"><Text bold={true} color="error">Agent Parse Errors</Text><Text color="error">└ Failed to parse {agentInfo.failedFiles.length} agent file(s):</Text>{agentInfo.failedFiles.map(_temp13)}</Box>;
-    $[67] = agentInfo;
-    $[68] = t36;
+  if ($[70] !== agentInfo) {
+    t36 = agentInfo?.failedFiles && agentInfo.failedFiles.length > 0 && <Box flexDirection="column"><Text bold={true} color="error">{t('doctor.agentParseErrors')}</Text><Text color="error">└ {tf('doctor.agentParseFailed', {
+      count: agentInfo.failedFiles.length
+    })}</Text>{agentInfo.failedFiles.map(_temp13)}</Box>;
+    $[70] = agentInfo;
+    $[71] = t36;
   } else {
-    t36 = $[68];
+    t36 = $[71];
   }
   let t37;
-  if ($[69] !== pluginsErrors) {
-    t37 = pluginsErrors.length > 0 && <Box flexDirection="column"><Text bold={true} color="error">Plugin Errors</Text><Text color="error">└ {pluginsErrors.length} plugin error(s) detected:</Text>{pluginsErrors.map(_temp14)}</Box>;
-    $[69] = pluginsErrors;
-    $[70] = t37;
+  if ($[72] !== pluginsErrors) {
+    t37 = pluginsErrors.length > 0 && <Box flexDirection="column"><Text bold={true} color="error">{t('doctor.pluginErrors')}</Text><Text color="error">└ {tf('doctor.pluginErrorsDetected', {
+      count: pluginsErrors.length
+    })}</Text>{pluginsErrors.map(_temp14)}</Box>;
+    $[72] = pluginsErrors;
+    $[73] = t37;
   } else {
-    t37 = $[70];
+    t37 = $[73];
   }
   let t38;
-  if ($[71] !== contextWarnings) {
-    t38 = contextWarnings?.unreachableRulesWarning && <Box flexDirection="column"><Text bold={true} color="warning">Unreachable Permission Rules</Text><Text>└{" "}<Text color="warning">{figures.warning}{" "}{contextWarnings.unreachableRulesWarning.message}</Text></Text>{contextWarnings.unreachableRulesWarning.details.map(_temp15)}</Box>;
-    $[71] = contextWarnings;
-    $[72] = t38;
+  if ($[74] !== contextWarnings) {
+    t38 = contextWarnings?.unreachableRulesWarning && <Box flexDirection="column"><Text bold={true} color="warning">{t('doctor.unreachablePermissionRules')}</Text><Text>└{" "}<Text color="warning">{figures.warning}{" "}{contextWarnings.unreachableRulesWarning.message}</Text></Text>{contextWarnings.unreachableRulesWarning.details.map(_temp15)}</Box>;
+    $[74] = contextWarnings;
+    $[75] = t38;
   } else {
-    t38 = $[72];
+    t38 = $[75];
   }
   let t39;
-  if ($[73] !== contextWarnings) {
-    t39 = contextWarnings && (contextWarnings.claudeMdWarning || contextWarnings.agentWarning || contextWarnings.mcpWarning) && <Box flexDirection="column"><Text bold={true}>Context Usage Warnings</Text>{contextWarnings.claudeMdWarning && <><Text>└{" "}<Text color="warning">{figures.warning} {contextWarnings.claudeMdWarning.message}</Text></Text><Text>{"  "}└ Files:</Text>{contextWarnings.claudeMdWarning.details.map(_temp16)}</>}{contextWarnings.agentWarning && <><Text>└{" "}<Text color="warning">{figures.warning} {contextWarnings.agentWarning.message}</Text></Text><Text>{"  "}└ Top contributors:</Text>{contextWarnings.agentWarning.details.map(_temp17)}</>}{contextWarnings.mcpWarning && <><Text>└{" "}<Text color="warning">{figures.warning} {contextWarnings.mcpWarning.message}</Text></Text><Text>{"  "}└ MCP servers:</Text>{contextWarnings.mcpWarning.details.map(_temp18)}</>}</Box>;
-    $[73] = contextWarnings;
-    $[74] = t39;
+  if ($[76] !== contextWarnings) {
+    t39 = contextWarnings && (contextWarnings.claudeMdWarning || contextWarnings.agentWarning || contextWarnings.mcpWarning) && <Box flexDirection="column"><Text bold={true}>{t('doctor.contextUsageWarnings')}</Text>{contextWarnings.claudeMdWarning && <><Text>└{" "}<Text color="warning">{figures.warning} {contextWarnings.claudeMdWarning.message}</Text></Text><Text>{"  "}└ {t('doctor.files')}</Text>{contextWarnings.claudeMdWarning.details.map(_temp16)}</>}{contextWarnings.agentWarning && <><Text>└{" "}<Text color="warning">{figures.warning} {contextWarnings.agentWarning.message}</Text></Text><Text>{"  "}└ {t('doctor.topContributors')}</Text>{contextWarnings.agentWarning.details.map(_temp17)}</>}{contextWarnings.mcpWarning && <><Text>└{" "}<Text color="warning">{figures.warning} {contextWarnings.mcpWarning.message}</Text></Text><Text>{"  "}└ {t('doctor.mcpServers')}</Text>{contextWarnings.mcpWarning.details.map(_temp18)}</>}</Box>;
+    $[76] = contextWarnings;
+    $[77] = t39;
   } else {
-    t39 = $[74];
+    t39 = $[77];
   }
   let t40;
-  if ($[75] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[78] === Symbol.for("react.memo_cache_sentinel")) {
     t40 = <Box><PressEnterToContinue /></Box>;
-    $[75] = t40;
+    $[78] = t40;
   } else {
-    t40 = $[75];
+    t40 = $[78];
   }
   let t41;
-  if ($[76] !== t23 || $[77] !== t30 || $[78] !== t35 || $[79] !== t36 || $[80] !== t37 || $[81] !== t38 || $[82] !== t39) {
+  if ($[79] !== t23 || $[80] !== t30 || $[81] !== t35 || $[82] !== t36 || $[83] !== t37 || $[84] !== t38 || $[85] !== t39 || $[86] !== t40) {
     t41 = <Pane>{t23}{t30}{t31}{t32}{t33}{t34}{t35}{t36}{t37}{t38}{t39}{t40}</Pane>;
-    $[76] = t23;
-    $[77] = t30;
-    $[78] = t35;
-    $[79] = t36;
-    $[80] = t37;
-    $[81] = t38;
-    $[82] = t39;
-    $[83] = t41;
+    $[79] = t23;
+    $[80] = t30;
+    $[81] = t35;
+    $[82] = t36;
+    $[83] = t37;
+    $[84] = t38;
+    $[85] = t39;
+    $[86] = t40;
+    $[87] = t41;
   } else {
-    t41 = $[83];
+    t41 = $[87];
   }
   return t41;
 }
@@ -519,16 +556,23 @@ function _temp13(file, i_3) {
   return <Text key={i_3} dimColor={true}>{"  "}└ {file.path}: {file.error}</Text>;
 }
 function _temp12(lock, i_2) {
-  return <Text key={i_2}>└ {lock.version}: PID {lock.pid}{" "}{lock.isProcessRunning ? <Text>(running)</Text> : <Text color="warning">(stale)</Text>}</Text>;
+  return <Text key={i_2}>└ {lock.version}: PID {lock.pid}{" "}{lock.isProcessRunning ? <Text>{t('doctor.activeLock')}</Text> : <Text color="warning">{t('doctor.staleLock')}</Text>}</Text>;
 }
 function _temp11(validation, i_1) {
   return <Text key={i_1}>└ {validation.name}:{" "}<Text color={validation.status === "capped" ? "warning" : "error"}>{validation.message}</Text></Text>;
 }
 function _temp10(warning, i_0) {
-  return <Box key={i_0} flexDirection="column"><Text color="warning">Warning: {warning.issue}</Text><Text>Fix: {warning.fix}</Text></Box>;
+  return <Box key={i_0} flexDirection="column"><Text color="warning">{tf('doctor.warning', {
+    issue: warning.issue
+  })}</Text><Text>{tf('doctor.fix', {
+    fix: warning.fix
+  })}</Text></Box>;
 }
 function _temp1(install, i) {
-  return <Text key={i}>└ {install.type} at {install.path}</Text>;
+  return <Text key={i}>└ {tf('doctor.installAt', {
+    type: install.type,
+    path: install.path
+  })}</Text>;
 }
 function _temp0(a) {
   return {

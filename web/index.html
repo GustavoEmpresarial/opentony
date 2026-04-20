@@ -1,0 +1,2534 @@
+<!DOCTYPE html>
+<html lang="pt-br" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenTony Pro | AI Coding Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
+        
+        /* Cores de segurança (caso o Tailwind falhe) */
+        :root {
+            --bg-color: #050505;
+            --text-color: #f4f4f5;
+            --accent-color: #4f46e5;
+            --card-bg: #121214;
+            --border-color: #27272a;
+        }
+
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: var(--bg-color) !important; 
+            color: var(--text-color) !important;
+            margin: 0;
+        }
+
+        .glass { 
+            background: rgba(10, 10, 10, 0.9) !important; 
+            backdrop-filter: blur(12px); 
+            border-bottom: 1px solid var(--border-color); 
+        }
+
+        .chat-gradient { 
+            background: radial-gradient(circle at top right, rgba(79, 70, 229, 0.08), transparent); 
+        }
+
+        /* Melhoria drástica nas bolhas de mensagem */
+        .msg-bot {
+            background-color: var(--card-bg) !important;
+            border: 1px solid var(--border-color) !important;
+            color: #d4d4d8 !important;
+        }
+
+        .msg-user {
+            background-color: var(--accent-color) !important;
+            color: #ffffff !important;
+            box-shadow: 0 4px 15px rgba(79, 70, 229, 0.3);
+        }
+
+        code { font-family: 'Fira Code', monospace; background: #000; padding: 0.2rem 0.4rem; border-radius: 4px; }
+        pre { background-color: #000 !important; border: 1px solid var(--border-color) !important; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+        
+        .message-appear { animation: appear 0.3s ease-out forwards; }
+        @keyframes appear { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes blink {
+            0%, 80%, 100% { opacity: 0.25; }
+            40% { opacity: 1; }
+        }
+        .typing-dots span {
+            display: inline-block;
+            margin-left: 2px;
+            animation: blink 1.2s infinite ease-in-out;
+        }
+        .typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+
+        /* Ajuste do Input */
+        textarea {
+            background: #121214 !important;
+            color: white !important;
+            border: 1px solid var(--border-color) !important;
+        }
+        
+        textarea::placeholder { color: #52525b; }
+
+        /* Modo limpo: reduz poluição visual da barra lateral */
+        body.clean-mode #obsidianMemorySection,
+        body.clean-mode #obsidianEditorSection {
+            display: none;
+        }
+        body.clean-mode #obsidianSidePanel {
+            width: 18rem;
+        }
+
+        /* ===== Monochrome UI refresh ===== */
+        :root {
+            --mono-bg: #000000;
+            --mono-bg-soft: #0b0b0b;
+            --mono-card: #111111;
+            --mono-line: #242424;
+            --mono-text: #f5f5f5;
+            --mono-muted: #a3a3a3;
+            --mono-pill: #1a1a1a;
+        }
+        html, body {
+            background: var(--mono-bg) !important;
+            color: var(--mono-text) !important;
+        }
+        .glass, header {
+            background: #050505 !important;
+            border-bottom-color: var(--mono-line) !important;
+        }
+        footer {
+            background: linear-gradient(to top, #000, #000 70%, transparent) !important;
+            border-top: 1px solid var(--mono-line);
+        }
+        #obsidianSidePanel {
+            background: #060606 !important;
+            border-right-color: var(--mono-line) !important;
+        }
+        #chatForm {
+            background: #0d0d0d !important;
+            border-color: var(--mono-line) !important;
+        }
+        .msg-bot {
+            background: #111111 !important;
+            border-color: #2a2a2a !important;
+            color: #ededed !important;
+        }
+        .msg-user {
+            background: #f5f5f5 !important;
+            color: #0a0a0a !important;
+            border: 1px solid #d4d4d4 !important;
+            box-shadow: none !important;
+        }
+        #sendBtn,
+        #restartBtn,
+        #openGraphModalBtn,
+        #cleanModeBtn {
+            background: #1a1a1a !important;
+            border: 1px solid #303030 !important;
+            color: #f5f5f5 !important;
+        }
+        #sendBtn:hover,
+        #restartBtn:hover,
+        #openGraphModalBtn:hover,
+        #cleanModeBtn:hover {
+            background: #2a2a2a !important;
+        }
+        .chat-history-item.active {
+            border-color: #f5f5f5 !important;
+            background: #121212 !important;
+        }
+        .chat-history-item {
+            border: 1px solid #2a2a2a;
+            background: #0d0d0d;
+            color: #e5e5e5;
+            border-radius: 8px;
+            padding: 8px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .chat-history-item:hover {
+            border-color: #3f3f3f;
+        }
+        #configModalPanel {
+            background: #0b0b0b;
+            border: 1px solid #2a2a2a;
+            max-height: min(92dvh, 900px);
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+        .mono-input {
+            background: #111 !important;
+            border: 1px solid #2c2c2c !important;
+            color: #f5f5f5 !important;
+            border-radius: 8px;
+            padding: 8px;
+            font-size: 12px;
+            width: 100%;
+        }
+        .mono-btn {
+            background: #1a1a1a;
+            border: 1px solid #303030;
+            color: #f5f5f5;
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+        .mono-btn:hover {
+            background: #262626;
+        }
+        :root {
+            --ow-bg: #0f0f0f;
+            --ow-sidebar: #171717;
+            --ow-card: #1e1e1e;
+            --ow-border: #2a2a2a;
+            --ow-primary: #4f83f1;
+            --ow-text: #ececec;
+            --ow-muted: #8a8a8a;
+            --ow-danger: #ef4444;
+        }
+        html, body { background: var(--ow-bg) !important; color: var(--ow-text) !important; font-family: 'Inter', sans-serif; height: 100%; overflow: hidden; }
+        body { min-height: 100dvh; min-height: 100vh; }
+        #appShell { display: grid; grid-template-columns: 340px minmax(0, 1fr); flex: 1; min-height: 0; }
+        #contentColumn { min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+        #obsidianSidePanel { background: var(--ow-sidebar) !important; border-right: 1px solid var(--ow-border) !important; overflow-y: auto; min-width: 0; height: calc(100vh - 64px); }
+        #chatWindow { background: var(--ow-bg); min-width: 0; flex: 1; }
+        #chatFooter {
+            min-width: 0;
+            padding: 18px 24px 20px;
+        }
+        #chatComposer {
+            max-width: 960px;
+            margin: 0 auto;
+        }
+        #chatForm {
+            min-height: 72px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px 10px 18px !important;
+            border-radius: 999px !important;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+        }
+        #userInput {
+            min-height: 28px !important;
+            max-height: 160px !important;
+            padding: 10px 4px !important;
+            line-height: 1.45;
+            display: block;
+        }
+        #stopBtn,
+        #sendBtn {
+            width: 44px;
+            height: 44px;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 999px !important;
+            flex: 0 0 auto;
+        }
+        #composerHint {
+            margin-top: 8px;
+            padding: 0 10px;
+            font-size: 11px;
+            line-height: 1.4;
+            color: #6f6f6f;
+        }
+        #composerHint code {
+            color: #909090;
+        }
+        .sidebar-section .section-content { display: block; transition: all 0.2s ease-in-out; }
+        .sidebar-section.collapsed .section-content { display: none; }
+        .sidebar-section .section-toggle i { transition: transform 0.2s ease-in-out; }
+        .sidebar-section.collapsed .section-toggle i { transform: rotate(-90deg); }
+        body.sidebar-collapsed #appShell { grid-template-columns: 0 minmax(0, 1fr); }
+        body.sidebar-collapsed #obsidianSidePanel {
+            width: 0;
+            min-width: 0;
+            height: calc(100vh - 64px);
+            overflow: hidden;
+            border-right-color: transparent !important;
+            opacity: 0;
+            pointer-events: none;
+        }
+        body.sidebar-collapsed #obsidianSidePanel .section-content,
+        body.sidebar-collapsed #obsidianSidePanel .section-toggle span,
+        body.sidebar-collapsed #obsidianSidePanel #newChatBtn {
+            display: none !important;
+        }
+        body.sidebar-collapsed #obsidianSidePanel .section-toggle {
+            justify-content: center;
+        }
+        #sidebarOverlay { z-index: 45; }
+        @media (max-width: 767px) {
+            #appShell { display: block; }
+            #obsidianSidePanel {
+                position: fixed;
+                top: 64px;
+                bottom: 0;
+                left: 0;
+                transform: translateX(-100%);
+                width: min(92vw, 360px) !important;
+                z-index: 50;
+            }
+            body.mobile-sidebar-open #obsidianSidePanel { transform: translateX(0); }
+            body.mobile-sidebar-open #sidebarOverlay { display: block; }
+        }
+        .message-appear { animation: owAppear 150ms ease-out forwards; opacity: 0; transform: translateY(4px); }
+        @keyframes owAppear { to { opacity: 1; transform: translateY(0); } }
+        * { scrollbar-width: thin; scrollbar-color: #303030 #121212; }
+        *::-webkit-scrollbar { width: 8px; height: 8px; }
+        *::-webkit-scrollbar-thumb { background: #303030; border-radius: 999px; }
+        *::-webkit-scrollbar-track { background: #121212; }
+        button, input, textarea, select { outline: none; }
+        button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { box-shadow: 0 0 0 2px var(--ow-primary); }
+        .status-connected-dot { background: #22c55e !important; animation: pulse 1.6s infinite; }
+        .status-disconnected-dot { background: #ef4444 !important; animation: none !important; }
+        .status-error-dot { background: #f59e0b !important; animation: none !important; }
+        .status-reconnecting-dot { background: #38bdf8 !important; animation: pulse 1s infinite; }
+        #connectionStatus { border-color: var(--ow-border) !important; background: #161616 !important; }
+        #connectionBanner {
+            border: 1px solid rgba(245, 158, 11, 0.28);
+            background: linear-gradient(90deg, rgba(120, 53, 15, 0.35), rgba(24, 24, 27, 0.95));
+            backdrop-filter: blur(8px);
+        }
+        @media (max-width: 767px) {
+            header.glass {
+                padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+                padding-left: max(1rem, env(safe-area-inset-left, 0px));
+                padding-right: max(1rem, env(safe-area-inset-right, 0px));
+            }
+            #chatFooter {
+                padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+                padding-left: max(12px, env(safe-area-inset-left, 0px)) !important;
+                padding-right: max(12px, env(safe-area-inset-right, 0px)) !important;
+            }
+            #connectionBanner {
+                margin-left: max(0.75rem, env(safe-area-inset-left, 0px));
+                margin-right: max(0.75rem, env(safe-area-inset-right, 0px));
+            }
+        }
+        .role-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ow-muted); font-weight: 600; }
+        .msg-bot, .msg-user { border-radius: 14px !important; font-size: 15px !important; line-height: 1.5 !important; }
+        .msg-bot { background: var(--ow-card) !important; color: var(--ow-text) !important; border: 1px solid var(--ow-border) !important; }
+        .msg-user { background: var(--ow-card) !important; color: var(--ow-text) !important; border: 1px solid var(--ow-border) !important; }
+        .danger-btn { background: var(--ow-danger) !important; border-color: #b91c1c !important; }
+        .hide-from-sidebar { display: none !important; }
+        .settings-shell {
+            display: grid;
+            grid-template-columns: 260px minmax(0, 1fr);
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: 100%;
+            height: min(720px, 78dvh);
+            background: #202020;
+            border: 1px solid #2a2a2a;
+            border-radius: 24px;
+            overflow: hidden;
+        }
+        .settings-nav {
+            background: #1a1a1a;
+            border-right: 1px solid #2a2a2a;
+            padding: 20px 12px;
+            overflow-y: auto;
+            min-height: 0;
+            max-height: 100%;
+        }
+        .settings-content {
+            background: #262626;
+            padding: 24px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            min-height: 0;
+            max-height: 100%;
+        }
+        .model-provider-list-scroll {
+            max-height: min(320px, 38vh);
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding-right: 6px;
+            margin-top: 8px;
+            scrollbar-width: thin;
+            scrollbar-color: #444 #1a1a1a;
+        }
+        .model-provider-list-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .model-provider-list-scroll::-webkit-scrollbar-thumb {
+            background: #444;
+            border-radius: 8px;
+        }
+        .settings-nav-btn {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: 16px;
+            color: #ececec;
+            background: transparent;
+            border: 1px solid transparent;
+            font-size: 14px;
+            text-align: left;
+        }
+        .settings-nav-btn:hover {
+            background: #2a2a2a;
+        }
+        .settings-nav-btn.active {
+            background: #3a3a3a;
+            border-color: #4a4a4a;
+        }
+        .settings-tab {
+            display: none;
+        }
+        .settings-tab.active {
+            display: block;
+        }
+        .settings-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #ececec;
+            margin-bottom: 18px;
+        }
+        .settings-panel {
+            border-top: 1px solid #3b3b3b;
+            padding: 18px 0;
+        }
+        .settings-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 14px 0;
+            border-bottom: 1px solid #343434;
+        }
+        .settings-row:last-child {
+            border-bottom: 0;
+        }
+        .settings-row-label {
+            font-size: 15px;
+            color: #ececec;
+        }
+        .settings-row-hint {
+            font-size: 12px;
+            color: #8a8a8a;
+            margin-top: 6px;
+            max-width: 520px;
+        }
+        .settings-select,
+        .settings-input {
+            min-width: 180px;
+            background: #2a2a2a;
+            border: 1px solid #3b3b3b;
+            border-radius: 12px;
+            color: #ececec;
+            padding: 10px 12px;
+            font-size: 14px;
+        }
+        .settings-card {
+            background: #1b1b1b;
+            border: 1px solid #313131;
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 18px;
+        }
+        .settings-card-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #ececec;
+        }
+        .settings-card-text {
+            font-size: 14px;
+            color: #d0d0d0;
+            line-height: 1.55;
+            margin-top: 8px;
+            max-width: 620px;
+        }
+        .settings-card-actions {
+            margin-top: 18px;
+        }
+        @media (max-width: 900px) {
+            .settings-shell {
+                grid-template-columns: 1fr;
+            }
+            .settings-nav {
+                border-right: 0;
+                border-bottom: 1px solid #2a2a2a;
+            }
+        }
+        @media (max-width: 767px) {
+            #chatFooter {
+                padding: 14px 14px 16px;
+            }
+            #chatForm {
+                min-height: 64px;
+                padding: 8px 10px 8px 14px !important;
+            }
+            #stopBtn,
+            #sendBtn {
+                width: 40px;
+                height: 40px;
+            }
+            #composerHint {
+                padding: 0 6px;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col chat-gradient">
+
+    <!-- Header -->
+    <header class="min-h-16 flex flex-wrap items-center justify-between gap-y-2 gap-x-3 px-4 sm:px-6 py-2 sm:py-0 glass sticky top-0 z-50">
+        <div class="flex items-center gap-3 min-w-0">
+            <button id="sidebarToggleBtn" aria-label="Toggle sidebar" class="p-2 rounded-lg border border-[#2a2a2a] text-[#ececec] bg-[#1e1e1e] hover:bg-[#232323] focus-visible:ring-2 focus-visible:ring-[#4f83f1]">
+                <i data-lucide="panel-left-open" class="w-4 h-4"></i>
+            </button>
+            <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center shadow-lg">
+                <i data-lucide="terminal" class="w-5 h-5 text-white"></i>
+            </div>
+            <h1 class="text-xl font-bold tracking-tight text-white">OpenTony <span class="text-indigo-400 text-xs font-semibold border border-indigo-400/30 px-1.5 py-0.5 rounded ml-2 uppercase">Pro</span></h1>
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-2 sm:gap-3 w-full sm:w-auto">
+            <button id="cleanModeBtn" class="hidden sm:inline-flex px-3 py-1.5 text-xs rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700">
+                Modo limpo
+            </button>
+            <button id="openConfigBtn" class="px-3 py-1.5 text-xs rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700">
+                Config
+            </button>
+            <button id="openGraphModalBtn" class="hidden sm:inline-flex px-3 py-1.5 text-xs rounded-full bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400/40">
+                Graph View
+            </button>
+            <div id="connectionStatus" class="flex items-center gap-2 text-xs font-medium text-zinc-400 bg-zinc-900 px-3 py-1.5 rounded-full border border-zinc-800 transition-all max-w-[42vw] sm:max-w-none min-w-0">
+                <span id="statusDot" class="w-2.5 h-2.5 shrink-0 bg-amber-400 rounded-full animate-pulse"></span>
+                <span id="statusText" class="truncate">Conectando…</span>
+            </div>
+            <button id="restartBtn" class="p-2 hover:bg-zinc-800 rounded-md transition-colors text-zinc-400 hover:text-white" title="Reiniciar Sessão">
+                <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </header>
+
+    <div
+        id="connectionBanner"
+        class="hidden mx-4 md:mx-6 mt-2 rounded-xl px-3 py-2.5 text-[12px] leading-snug text-amber-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 z-[55] relative"
+        role="alert"
+    >
+        <span id="connectionBannerText" class="min-w-0"></span>
+        <button
+            type="button"
+            id="connectionRetryBtn"
+            class="shrink-0 rounded-lg bg-amber-500/90 hover:bg-amber-400 px-3 py-1.5 text-[11px] font-semibold text-zinc-950 border border-amber-300/40"
+        >
+            Tentar novamente
+        </button>
+    </div>
+
+    <div id="appShell">
+        <div id="sidebarOverlay" class="hidden fixed inset-0 bg-black/50 z-40 md:hidden"></div>
+        <aside id="obsidianSidePanel" class="flex flex-col border-r border-zinc-800 bg-[#171717] transition-all duration-200 ease-in-out">
+            <section class="sidebar-section border-b border-[#2a2a2a]">
+                <button class="section-toggle w-full p-4 flex items-center justify-between text-[11px] uppercase tracking-widest text-[#8a8a8a]" data-target="chatHistoryContent" aria-label="Toggle Chat History">
+                    <span>Chat History</span>
+                    <i data-lucide="chevron-down" class="w-3 h-3"></i>
+                </button>
+                <div id="chatHistoryContent" class="section-content px-4 pb-4">
+                    <button id="newChatBtn" aria-label="New chat" class="w-full rounded-lg px-3 py-1.5 text-sm border border-[#2a2a2a] bg-[#1e1e1e] text-[#ececec] hover:bg-[#262626] focus-visible:ring-2 focus-visible:ring-[#4f83f1]">New Chat</button>
+                    <div id="chatHistoryList" class="space-y-2 max-h-36 overflow-y-auto mt-3"></div>
+                </div>
+            </section>
+
+            <div class="p-3 border-t border-zinc-800 space-y-2 hide-from-sidebar">
+                <div class="text-[11px] uppercase tracking-widest text-zinc-500">Local Graph</div>
+                <div class="flex items-center gap-2 text-xs text-zinc-300">
+                    <label class="flex items-center gap-1">
+                        <input id="obsidianLocalGraphToggle" type="checkbox" class="accent-indigo-500" />
+                        Só nota atual
+                    </label>
+                    <label class="ml-auto flex items-center gap-1">
+                        Prof:
+                        <select id="obsidianGraphDepth" class="bg-zinc-900 border border-zinc-700 rounded px-1 py-0.5 text-zinc-200">
+                            <option value="1">1</option>
+                            <option value="2" selected>2</option>
+                            <option value="3">3</option>
+                            <option value="4">4</option>
+                        </select>
+                    </label>
+                </div>
+                <div id="obsidianGraphStats" class="text-[11px] text-zinc-500"></div>
+            </div>
+            <div id="obsidianGraphWrap" class="hidden h-80 border-t border-zinc-800 hide-from-sidebar">
+                <div class="px-3 py-2 text-xs text-zinc-500 border-b border-zinc-800">Graph View (links entre notas)</div>
+                <div id="obsidianGraphCanvas" class="h-[calc(100%-33px)] w-full"></div>
+            </div>
+            <div id="obsidianEditorSection" class="p-3 border-t border-zinc-800 space-y-2 hide-from-sidebar">
+                <div class="text-[11px] uppercase tracking-widest text-zinc-500">Editor de Nota</div>
+                <input id="obsidianCurrentPath" type="text" placeholder="Caminho da nota.md" class="w-full bg-zinc-900 text-zinc-200 border border-zinc-700 rounded-md px-2 py-1 text-xs outline-none focus:border-indigo-500" />
+                <textarea id="obsidianEditor" rows="6" placeholder="Abra uma nota para editar..." class="w-full bg-zinc-900 text-zinc-200 border border-zinc-700 rounded-md px-2 py-1 text-xs outline-none focus:border-indigo-500"></textarea>
+                <div class="flex gap-2">
+                    <button id="obsidianSaveBtn" class="flex-1 text-xs px-2 py-1 rounded bg-indigo-700 hover:bg-indigo-600 text-white">Salvar</button>
+                    <button id="obsidianNewBtn" class="flex-1 text-xs px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200">Nova</button>
+                </div>
+            </div>
+        </aside>
+
+        <div id="contentColumn">
+            <main id="chatWindow" class="overflow-y-auto px-6 py-6 w-full space-y-6">
+                <div id="welcome" class="flex flex-col items-center justify-center py-24 text-center text-[#8a8a8a]">
+                    <p class="text-[15px]">Chat vazio. Envie uma mensagem para começar.</p>
+                    <p class="text-xs mt-2">Obsidian no chat: use <code>/obsidian help</code>, <code>/obsidian list</code>, <code>/obsidian open Caminho/nota.md</code> e <code>/obsidian search termo</code>.</p>
+                </div>
+            </main>
+
+            <footer id="chatFooter" class="sticky bottom-0">
+                <div id="chatComposer" class="relative">
+                    <form id="chatForm" class="relative bg-[#1e1e1e] border border-[#2a2a2a] rounded-full shadow-lg">
+                        <textarea 
+                            id="userInput" 
+                            rows="1" 
+                            placeholder="Envie uma mensagem ou comando..." 
+                            class="flex-1 bg-transparent border-none focus:ring-0 text-[#ececec] placeholder-[#8a8a8a] p-2 resize-none max-h-64 min-h-[40px] text-[15px]"
+                        ></textarea>
+                        <button
+                            type="button"
+                            id="stopBtn"
+                            aria-label="Parar geração"
+                            class="bg-[#2a2a2a] hover:bg-[#363636] text-white p-3 rounded-full transition-all"
+                        >
+                            <i data-lucide="square" class="w-4 h-4"></i>
+                        </button>
+                        <button 
+                            type="submit" 
+                            id="sendBtn"
+                            aria-label="Enviar mensagem"
+                            class="bg-[#4f83f1] hover:bg-[#5b8df5] text-white p-3 rounded-full transition-all disabled:opacity-50"
+                        >
+                            <i data-lucide="send-horizontal" class="w-5 h-5"></i>
+                        </button>
+                    </form>
+                    <div id="composerHint">
+                        Dica: para ver seu vault Obsidian aqui, configure <code>OPENTONY_OBSIDIAN_VAULT</code> no servidor web.
+                    </div>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Fullscreen Obsidian Graph Modal -->
+    <div id="obsidianGraphModal" class="hidden fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm">
+        <div class="h-full w-full flex flex-col">
+            <div class="h-14 border-b border-zinc-800 flex items-center gap-3 px-4 bg-[#080809]">
+                <i data-lucide="share-2" class="w-4 h-4 text-indigo-400"></i>
+                <span class="text-sm font-semibold text-zinc-100">Obsidian Graph View</span>
+                <label class="ml-4 flex items-center gap-1 text-xs text-zinc-300">
+                    <input id="obsidianGraphModalLocalOnly" type="checkbox" class="accent-indigo-500" />
+                    Local
+                </label>
+                <label class="flex items-center gap-1 text-xs text-zinc-300">
+                    Prof:
+                    <select id="obsidianGraphModalDepth" class="bg-zinc-900 border border-zinc-700 rounded px-1 py-0.5 text-zinc-200">
+                        <option value="1">1</option>
+                        <option value="2" selected>2</option>
+                        <option value="3">3</option>
+                        <option value="4">4</option>
+                    </select>
+                </label>
+                <button id="obsidianGraphModalRefresh" class="text-xs px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300">Atualizar</button>
+                <div id="obsidianGraphModalStats" class="ml-auto text-xs text-zinc-500"></div>
+                <button id="closeGraphModalBtn" class="ml-2 text-xs px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200">Fechar</button>
+            </div>
+            <div id="obsidianGraphModalCanvas" class="flex-1"></div>
+        </div>
+    </div>
+
+    <!-- Config Modal -->
+    <div id="configModal" class="hidden fixed inset-0 z-[110] bg-black/80">
+        <div class="h-full w-full flex items-center justify-center p-4">
+            <div id="configModalPanel" class="w-full max-w-5xl">
+                <div class="settings-shell">
+                    <aside class="settings-nav">
+                        <button id="closeConfigBtn" class="mono-btn mb-4" aria-label="Fechar configurações">
+                            <span class="inline-flex items-center gap-2">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                                Fechar
+                            </span>
+                        </button>
+                        <div class="space-y-2">
+                            <button class="settings-nav-btn active" data-config-tab="general" aria-label="Abrir aba geral">
+                                <i data-lucide="settings" class="w-4 h-4"></i>
+                                <span>Geral</span>
+                            </button>
+                            <button class="settings-nav-btn" data-config-tab="chat" aria-label="Abrir aba chat">
+                                <i data-lucide="message-square" class="w-4 h-4"></i>
+                                <span>Chat</span>
+                            </button>
+                            <button class="settings-nav-btn" data-config-tab="obsidian" aria-label="Abrir aba obsidian">
+                                <i data-lucide="book-marked" class="w-4 h-4"></i>
+                                <span>Obsidian</span>
+                            </button>
+                            <button class="settings-nav-btn" data-config-tab="keys" aria-label="Abrir aba chaves">
+                                <i data-lucide="key-round" class="w-4 h-4"></i>
+                                <span>Chaves</span>
+                            </button>
+                            <button class="settings-nav-btn" data-config-tab="account" aria-label="Abrir aba conta">
+                                <i data-lucide="user-round" class="w-4 h-4"></i>
+                                <span>Conta</span>
+                            </button>
+                        </div>
+                    </aside>
+
+                    <section class="settings-content">
+                        <div id="configTabGeneral" class="settings-tab active" data-config-panel="general">
+                            <div class="settings-title">Geral</div>
+                            <div class="settings-card">
+                                <div class="settings-card-title">Painel de controle do OpenTony</div>
+                                <div class="settings-card-text">
+                                    Ajuste aparência, comportamento do chat e atalhos principais sem poluir a interface principal.
+                                </div>
+                                <div class="settings-card-actions">
+                                    <button id="saveConfigBtn" class="mono-btn">Salvar configurações</button>
+                                </div>
+                            </div>
+                            <div class="settings-panel">
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Aparência</div>
+                                        <div class="settings-row-hint">Tema atual do web UI.</div>
+                                    </div>
+                                    <select class="settings-select" aria-label="Aparência">
+                                        <option selected>Escuro</option>
+                                    </select>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Idioma</div>
+                                        <div class="settings-row-hint">Idioma principal da interface.</div>
+                                    </div>
+                                    <select id="uiLocaleSelect" class="settings-select" aria-label="Idioma">
+                                        <option value="en">English</option>
+                                        <option value="pt" selected>Português (Brasil)</option>
+                                    </select>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Modo limpo</div>
+                                        <div class="settings-row-hint">Esconde partes avançadas para deixar a tela mais limpa.</div>
+                                    </div>
+                                    <button id="cfgToggleCleanMode" class="mono-btn" type="button">Alternar</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="configTabChat" class="settings-tab" data-config-panel="chat">
+                            <div class="settings-title">Chat</div>
+                            <div class="settings-panel">
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Histórico de chats</div>
+                                        <div class="settings-row-hint">Apaga todas as conversas salvas localmente no navegador.</div>
+                                    </div>
+                                    <button id="clearChatHistoryBtn" class="mono-btn" type="button">Limpar histórico</button>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Status da conexão</div>
+                                        <div class="settings-row-hint">Mostra o estado atual do websocket do chat.</div>
+                                    </div>
+                                    <div id="configConnectionState" class="settings-select">Conectando...</div>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Reiniciar sessão</div>
+                                        <div class="settings-row-hint">Força uma nova sessão do chat/CLI.</div>
+                                    </div>
+                                    <button id="cfgRestartSessionBtn" class="mono-btn" type="button">Reiniciar</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="configTabObsidian" class="settings-tab" data-config-panel="obsidian">
+                            <div class="settings-title">Obsidian</div>
+                            <div class="settings-card">
+                                <div class="settings-card-title">Vault</div>
+                                <div class="settings-card-text">
+                                    Navegue pelas notas, atualize o índice e abra o graph sem ocupar a sidebar principal.
+                                </div>
+                                <div class="settings-card-actions space-y-3">
+                                    <div class="flex flex-wrap gap-2">
+                                        <button id="obsidianGraphBtn" aria-label="Open graph" class="mono-btn" type="button">Graph</button>
+                                        <button id="obsidianRefreshBtn" aria-label="Refresh notes" class="mono-btn" type="button">Atualizar</button>
+                                    </div>
+                                    <input id="obsidianSearchInput" aria-label="Filtrar notas" type="text" placeholder="Filtrar notas..." class="settings-input w-full" />
+                                    <div id="obsidianList" class="max-h-48 overflow-y-auto space-y-1 text-sm"></div>
+                                </div>
+                            </div>
+                            <div class="settings-panel">
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Auto-contexto</div>
+                                        <div class="settings-row-hint">Injeta contexto do vault automaticamente antes de enviar.</div>
+                                    </div>
+                                    <label class="flex items-center gap-2 text-sm text-zinc-200">
+                                        <input id="cfgAutoContext" type="checkbox" class="accent-white" />
+                                        Ativado
+                                    </label>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Modelo pode criar notas</div>
+                                        <div class="settings-row-hint">Permite que o modelo salve notas no vault.</div>
+                                    </div>
+                                    <label class="flex items-center gap-2 text-sm text-zinc-200">
+                                        <input id="cfgAllowModelNotes" type="checkbox" class="accent-white" />
+                                        Ativado
+                                    </label>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Top-K</div>
+                                        <div class="settings-row-hint">Quantidade de notas relevantes puxadas para contexto.</div>
+                                    </div>
+                                    <input id="cfgTopK" type="number" min="1" max="10" class="settings-input" />
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Chars por nota</div>
+                                        <div class="settings-row-hint">Limite de caracteres por nota usada como contexto.</div>
+                                    </div>
+                                    <input id="cfgMaxChars" type="number" min="200" max="5000" class="settings-input" />
+                                </div>
+                                <div class="settings-row">
+                                    <div class="w-full">
+                                        <div class="settings-row-label">Sugestões de contexto</div>
+                                        <div class="settings-row-hint">Notas sugeridas automaticamente com base no que você está digitando.</div>
+                                        <div id="obsidianSuggestList" class="space-y-1 mt-3"></div>
+                                    </div>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Local Graph</div>
+                                        <div class="settings-row-hint">Mostra só a nota atual no graph local.</div>
+                                    </div>
+                                    <label class="flex items-center gap-2 text-sm text-zinc-200">
+                                        <input id="obsidianLocalGraphToggleConfig" type="checkbox" class="accent-white" />
+                                        Ativado
+                                    </label>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Profundidade do graph</div>
+                                        <div class="settings-row-hint">Profundidade de expansão do local graph.</div>
+                                    </div>
+                                    <select id="obsidianGraphDepthConfig" class="settings-select">
+                                        <option value="1">1</option>
+                                        <option value="2" selected>2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                    </select>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Editor de nota</div>
+                                        <div class="settings-row-hint">Edite e salve a nota atual sem ocupar a sidebar.</div>
+                                    </div>
+                                    <div class="w-full max-w-sm space-y-2">
+                                        <input id="obsidianCurrentPathConfig" type="text" placeholder="Caminho da nota.md" class="settings-input w-full" />
+                                        <textarea id="obsidianEditorConfig" rows="6" placeholder="Abra uma nota para editar..." class="settings-input w-full"></textarea>
+                                        <div class="flex gap-2">
+                                            <button id="obsidianSaveBtnConfig" class="mono-btn" type="button">Salvar</button>
+                                            <button id="obsidianNewBtnConfig" class="mono-btn" type="button">Nova</button>
+                                        </div>
+                                        <div id="obsidianGraphStatsConfig" class="text-[11px] text-zinc-500"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="configTabKeys" class="settings-tab" data-config-panel="keys">
+                            <div class="settings-title">Chaves</div>
+                            <div class="settings-card">
+                                <div class="settings-card-title">Provedores de modelo</div>
+                                <div class="settings-card-text">
+                                    Adicione provedores com preset pronto de <code>base URL</code>, modelo recomendado e chave mascarada.
+                                    Para <strong>várias chaves</strong> no mesmo serviço (ex.: Ollama Cloud), use o mesmo preset e salve de novo com outra API key — cada chave vira uma entrada.
+                                    Use <strong>Editar</strong> para mudar URL, modelo ou trocar a chave (deixe o campo da chave em branco para manter a atual).
+                                </div>
+                                <div class="settings-card-actions space-y-3">
+                                    <div class="grid md:grid-cols-2 gap-2">
+                                        <select id="modelProviderPresetSelect" class="settings-select w-full">
+                                            <option value="ollama">Ollama Cloud</option>
+                                            <option value="octoai">OctoAI Hub</option>
+                                            <option value="openrouter">OpenRouter</option>
+                                            <option value="openai">OpenAI</option>
+                                            <option value="anthropic">Anthropic</option>
+                                            <option value="deepseek">DeepSeek</option>
+                                            <option value="groq">Groq</option>
+                                            <option value="gemini-openai">Google Gemini (OpenAI compat)</option>
+                                            <option value="lmstudio">LM Studio local</option>
+                                            <option value="ollama-local">Ollama local</option>
+                                        </select>
+                                        <input id="modelProviderLabelInput" type="text" placeholder="Nome visível do preset" class="settings-input w-full" />
+                                    </div>
+                                    <div id="modelProviderPresetHint" class="text-xs text-[#8a8a8a]">
+                                        Preset carregado.
+                                    </div>
+                                    <div class="grid md:grid-cols-2 gap-2">
+                                        <input id="modelProviderBaseUrlInput" type="text" placeholder="https://api.exemplo.com/v1" class="settings-input w-full" />
+                                        <input id="modelProviderModelInput" type="text" placeholder="modelo-recomendado" class="settings-input w-full" />
+                                    </div>
+                                    <div id="modelProviderEditBanner" class="hidden text-xs text-amber-200/90 bg-amber-950/40 border border-amber-700/40 rounded-lg px-3 py-2">
+                                        Editando um provedor existente. Salve para aplicar ou cancele.
+                                    </div>
+                                    <div class="flex flex-wrap gap-2">
+                                        <input id="modelProviderApiKeyInput" aria-label="Provider key input" type="password" placeholder="sk-..." class="settings-input flex-1 min-w-[160px]" />
+                                        <button id="modelProviderAddBtn" aria-label="Add or update provider" class="mono-btn" type="button">Adicionar</button>
+                                        <button id="modelProviderCancelEditBtn" type="button" class="hidden mono-btn">Cancelar edição</button>
+                                    </div>
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div id="modelProviderStatus" class="text-xs text-[#8a8a8a]">Sem atualização ainda.</div>
+                                        <button id="modelProviderRefreshBtn" aria-label="Refresh providers" class="mono-btn" type="button">Atualizar</button>
+                                    </div>
+                                    <div id="modelProviderListScroll" class="model-provider-list-scroll">
+                                        <div id="modelProviderList" class="space-y-2 text-xs"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="settings-panel">
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Resumo dos provedores</div>
+                                        <div class="settings-row-hint">Mostra o último sync e quantos providers de modelo estão salvos.</div>
+                                    </div>
+                                    <div id="configModelProvidersStatus" class="settings-select">Sem atualização ainda.</div>
+                                </div>
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Atualizar lista</div>
+                                        <div class="settings-row-hint">Busca novamente os provedores configurados com preset, URL e modelo.</div>
+                                    </div>
+                                    <button id="cfgRefreshProvidersBtn" class="mono-btn" type="button">Atualizar</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="configTabAccount" class="settings-tab" data-config-panel="account">
+                            <div class="settings-title">Conta</div>
+                            <div class="settings-card">
+                                <div class="settings-card-title">Sessão local</div>
+                                <div class="settings-card-text">
+                                    Este painel controla a sessão web local do OpenTony, o websocket e os recursos conectados ao projeto atual.
+                                </div>
+                            </div>
+                            <div class="settings-panel">
+                                <div class="settings-row">
+                                    <div>
+                                        <div class="settings-row-label">Projeto atual</div>
+                                        <div class="settings-row-hint">Pasta usada pela sessão web.</div>
+                                    </div>
+                                    <div class="settings-select">/home/gustavo/Documentos/Tony</div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+        const socket = io({
+            path: '/socket.io',
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionAttempts: Infinity,
+            reconnectionDelay: 800,
+            reconnectionDelayMax: 15000,
+            timeout: 25000,
+        });
+        const chatWindow = document.getElementById('chatWindow');
+        const chatForm = document.getElementById('chatForm');
+        const userInput = document.getElementById('userInput');
+        const statusText = document.getElementById('statusText');
+        const statusDot = document.getElementById('statusDot');
+        const connectionBanner = document.getElementById('connectionBanner');
+        const connectionBannerText = document.getElementById('connectionBannerText');
+        const connectionRetryBtn = document.getElementById('connectionRetryBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const cleanModeBtn = document.getElementById('cleanModeBtn');
+        const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
+        const sidebarOverlay = document.getElementById('sidebarOverlay');
+        const sidePanel = document.getElementById('obsidianSidePanel');
+        const openConfigBtn = document.getElementById('openConfigBtn');
+        const configModal = document.getElementById('configModal');
+        const closeConfigBtn = document.getElementById('closeConfigBtn');
+        const saveConfigBtn = document.getElementById('saveConfigBtn');
+        const clearChatHistoryBtn = document.getElementById('clearChatHistoryBtn');
+        const cfgAutoContext = document.getElementById('cfgAutoContext');
+        const cfgAllowModelNotes = document.getElementById('cfgAllowModelNotes');
+        const cfgTopK = document.getElementById('cfgTopK');
+        const cfgMaxChars = document.getElementById('cfgMaxChars');
+        const cfgToggleCleanMode = document.getElementById('cfgToggleCleanMode');
+        const cfgRestartSessionBtn = document.getElementById('cfgRestartSessionBtn');
+        const uiLocaleSelect = document.getElementById('uiLocaleSelect');
+        const configConnectionState = document.getElementById('configConnectionState');
+        const cfgRefreshProvidersBtn = document.getElementById('cfgRefreshProvidersBtn');
+        const configModelProvidersStatus = document.getElementById('configModelProvidersStatus');
+        const chatHistoryList = document.getElementById('chatHistoryList');
+        const newChatBtn = document.getElementById('newChatBtn');
+        const openGraphModalBtn = document.getElementById('openGraphModalBtn');
+        const closeGraphModalBtn = document.getElementById('closeGraphModalBtn');
+        const obsidianGraphModal = document.getElementById('obsidianGraphModal');
+        const obsidianGraphModalCanvas = document.getElementById('obsidianGraphModalCanvas');
+        const obsidianGraphModalLocalOnly = document.getElementById('obsidianGraphModalLocalOnly');
+        const obsidianGraphModalDepth = document.getElementById('obsidianGraphModalDepth');
+        const obsidianGraphModalRefresh = document.getElementById('obsidianGraphModalRefresh');
+        const obsidianGraphModalStats = document.getElementById('obsidianGraphModalStats');
+        const welcome = document.getElementById('welcome');
+        const obsidianList = document.getElementById('obsidianList');
+        const obsidianSearchInput = document.getElementById('obsidianSearchInput');
+        const obsidianRefreshBtn = document.getElementById('obsidianRefreshBtn');
+        const obsidianGraphBtn = document.getElementById('obsidianGraphBtn');
+        const obsidianGraphWrap = document.getElementById('obsidianGraphWrap');
+        const obsidianGraphCanvas = document.getElementById('obsidianGraphCanvas');
+        const obsidianGraphStats = document.getElementById('obsidianGraphStats');
+        const obsidianLocalGraphToggle = document.getElementById('obsidianLocalGraphToggle');
+        const obsidianGraphDepth = document.getElementById('obsidianGraphDepth');
+        const obsidianCurrentPath = document.getElementById('obsidianCurrentPath');
+        const obsidianEditor = document.getElementById('obsidianEditor');
+        const obsidianSaveBtn = document.getElementById('obsidianSaveBtn');
+        const obsidianNewBtn = document.getElementById('obsidianNewBtn');
+        const obsidianLocalGraphToggleConfig = document.getElementById('obsidianLocalGraphToggleConfig');
+        const obsidianGraphDepthConfig = document.getElementById('obsidianGraphDepthConfig');
+        const obsidianGraphStatsConfig = document.getElementById('obsidianGraphStatsConfig');
+        const obsidianCurrentPathConfig = document.getElementById('obsidianCurrentPathConfig');
+        const obsidianEditorConfig = document.getElementById('obsidianEditorConfig');
+        const obsidianSaveBtnConfig = document.getElementById('obsidianSaveBtnConfig');
+        const obsidianNewBtnConfig = document.getElementById('obsidianNewBtnConfig');
+        const obsidianAutoContextToggle = document.getElementById('obsidianAutoContextToggle');
+        const obsidianAllowModelNotesToggle = document.getElementById('obsidianAllowModelNotesToggle');
+        const obsidianTopK = document.getElementById('obsidianTopK');
+        const obsidianMaxChars = document.getElementById('obsidianMaxChars');
+        const obsidianSuggestList = document.getElementById('obsidianSuggestList');
+        const modelProviderPresetSelect = document.getElementById('modelProviderPresetSelect');
+        const modelProviderLabelInput = document.getElementById('modelProviderLabelInput');
+        const modelProviderBaseUrlInput = document.getElementById('modelProviderBaseUrlInput');
+        const modelProviderModelInput = document.getElementById('modelProviderModelInput');
+        const modelProviderApiKeyInput = document.getElementById('modelProviderApiKeyInput');
+        const modelProviderAddBtn = document.getElementById('modelProviderAddBtn');
+        const modelProviderCancelEditBtn = document.getElementById('modelProviderCancelEditBtn');
+        const modelProviderEditBanner = document.getElementById('modelProviderEditBanner');
+        const modelProviderRefreshBtn = document.getElementById('modelProviderRefreshBtn');
+        const modelProviderList = document.getElementById('modelProviderList');
+        const modelProviderStatus = document.getElementById('modelProviderStatus');
+        const modelProviderPresetHint = document.getElementById('modelProviderPresetHint');
+
+        let isReady = false;
+        let assistantStatusIndicator = null;
+        let assistantStatusBody = null;
+        let assistantThinkingText = '';
+        let awaitingAssistantTurn = false;
+        let obsidianItems = [];
+        let obsidianGraphVisible = false;
+        let obsidianGraphModalVisible = false;
+        let obsidianCy = null;
+        let obsidianCurrentNotePath = '';
+        let obsidianSettings = { autoContext: true, topK: 3, maxCharsPerNote: 1200, allowModelNotes: true };
+        let suggestTimer = null;
+        let modelProviderPoll = null;
+        let editingModelProviderId = null;
+        let lastModelProviderItems = [];
+        let chatSessions = [];
+        let activeChatId = '';
+        let suppressPersist = false;
+        let sidebarCollapsed = false;
+        const CHAT_STORAGE_KEY = 'opentony-chat-sessions-v1';
+        const CHAT_ACTIVE_KEY = 'opentony-chat-active-v1';
+        const MODEL_PROVIDER_PRESETS = {
+            ollama: {
+                label: 'Ollama Cloud',
+                displayName: 'Ollama Cloud',
+                baseUrl: 'https://ollama.com/v1',
+                model: 'gpt-oss:120b',
+                hint: 'Cada salvamento com outra API key cria uma nova entrada (várias contas / chaves no mesmo endpoint).',
+                apiKeyOptional: false,
+            },
+            octoai: {
+                label: 'OctoAI Hub',
+                displayName: 'OctoAI Hub',
+                baseUrl: 'https://octoai.lol/v1',
+                model: 'openai/gpt-5',
+                hint: 'Hub OpenAI-compatible do OctoAI. Cole a HUB API Key e depois troque o modelo se quiser.',
+                apiKeyOptional: false,
+            },
+            openrouter: {
+                label: 'OpenRouter',
+                displayName: 'OpenRouter',
+                baseUrl: 'https://openrouter.ai/api/v1',
+                model: 'openai/gpt-5',
+                hint: 'Bom para alternar entre vários labs com uma chave só.',
+                apiKeyOptional: false,
+            },
+            openai: {
+                label: 'OpenAI',
+                displayName: 'OpenAI',
+                baseUrl: 'https://api.openai.com/v1',
+                model: 'gpt-5.4',
+                hint: 'Preset direto da OpenAI com modelo topo de linha.',
+                apiKeyOptional: false,
+            },
+            anthropic: {
+                label: 'Anthropic',
+                displayName: 'Anthropic',
+                baseUrl: 'https://api.anthropic.com/v1',
+                model: 'claude-sonnet-4-5',
+                hint: 'Mantive uma opção forte para coding e análise longa.',
+                apiKeyOptional: false,
+            },
+            deepseek: {
+                label: 'DeepSeek',
+                displayName: 'DeepSeek',
+                baseUrl: 'https://api.deepseek.com/v1',
+                model: 'deepseek-reasoner',
+                hint: 'Raciocínio forte e setup simples via endpoint OpenAI-like.',
+                apiKeyOptional: false,
+            },
+            groq: {
+                label: 'Groq',
+                displayName: 'Groq',
+                baseUrl: 'https://api.groq.com/openai/v1',
+                model: 'llama-3.3-70b-versatile',
+                hint: 'Boa opção para velocidade alta com compatibilidade OpenAI.',
+                apiKeyOptional: false,
+            },
+            'gemini-openai': {
+                label: 'Google Gemini',
+                displayName: 'Google Gemini',
+                baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+                model: 'gemini-2.5-pro',
+                hint: 'Endpoint OpenAI-compat do Gemini, útil para testes paralelos.',
+                apiKeyOptional: false,
+            },
+            lmstudio: {
+                label: 'LM Studio local',
+                displayName: 'LM Studio local',
+                baseUrl: 'http://127.0.0.1:1234/v1',
+                model: 'local-model',
+                hint: 'Rodando local. Chave opcional, mas você pode guardar um alias aqui.',
+                apiKeyOptional: true,
+            },
+            'ollama-local': {
+                label: 'Ollama local',
+                displayName: 'Ollama local',
+                baseUrl: 'http://127.0.0.1:11434/v1',
+                model: 'llama3.1:8b',
+                hint: 'Preset local do Ollama; chave opcional para quem usa proxy reverso.',
+                apiKeyOptional: true,
+            },
+        };
+
+        const UI_TRANSLATIONS = {
+            en: {
+                'Modo limpo': 'Clean mode',
+                'Modo completo': 'Full mode',
+                'Config': 'Config',
+                'Graph View': 'Graph View',
+                'Conectando…': 'Connecting...',
+                'Conectado': 'Connected',
+                'Desconectado': 'Disconnected',
+                'Erro de conexão': 'Connection error',
+                'Reconectando…': 'Reconnecting...',
+                'Tentar novamente': 'Try again',
+                'Chat History': 'Chat History',
+                'New Chat': 'New Chat',
+                'Local Graph': 'Local Graph',
+                'Só nota atual': 'Current note only',
+                'Prof:': 'Depth:',
+                'Graph View (links entre notas)': 'Graph View (note links)',
+                'Editor de Nota': 'Note Editor',
+                'Caminho da nota.md': 'Note path.md',
+                'Abra uma nota para editar...': 'Open a note to edit...',
+                'Salvar': 'Save',
+                'Nova': 'New',
+                'Chat vazio. Envie uma mensagem para começar.': 'Empty chat. Send a message to begin.',
+                'Obsidian no chat: use': 'Obsidian in chat: use',
+                'Envie uma mensagem ou comando...': 'Send a message or command...',
+                'Dica: para ver seu vault Obsidian aqui, configure': 'Tip: to see your Obsidian vault here, set',
+                'no servidor web.': 'on the web server.',
+                'Obsidian Graph View': 'Obsidian Graph View',
+                'Local': 'Local',
+                'Atualizar': 'Refresh',
+                'Fechar': 'Close',
+                'Geral': 'General',
+                'Chat': 'Chat',
+                'Chaves': 'Keys',
+                'Conta': 'Account',
+                'Painel de controle do OpenTony': 'OpenTony control panel',
+                'Ajuste aparência, comportamento do chat e atalhos principais sem poluir a interface principal.': 'Tune appearance, chat behavior, and main shortcuts without crowding the main screen.',
+                'Salvar configurações': 'Save settings',
+                'Aparência': 'Appearance',
+                'Tema atual do web UI.': 'Current web UI theme.',
+                'Escuro': 'Dark',
+                'Idioma': 'Language',
+                'Idioma principal da interface.': 'Main interface language.',
+                'Modo limpo': 'Clean mode',
+                'Esconde partes avançadas para deixar a tela mais limpa.': 'Hide advanced areas for a cleaner screen.',
+                'Alternar': 'Toggle',
+                'Histórico de chats': 'Chat history',
+                'Apaga todas as conversas salvas localmente no navegador.': 'Delete all conversations saved locally in this browser.',
+                'Limpar histórico': 'Clear history',
+                'Status da conexão': 'Connection status',
+                'Mostra o estado atual do websocket do chat.': 'Shows current chat websocket state.',
+                'Reiniciar sessão': 'Restart session',
+                'Força uma nova sessão do chat/CLI.': 'Force a new chat/CLI session.',
+                'Reiniciar': 'Restart',
+                'Vault': 'Vault',
+                'Navegue pelas notas, atualize o índice e abra o graph sem ocupar a sidebar principal.': 'Browse notes, refresh the index, and open the graph without using the main sidebar.',
+                'Filtrar notas...': 'Filter notes...',
+                'Auto-contexto': 'Auto-context',
+                'Injeta contexto do vault automaticamente antes de enviar.': 'Inject vault context automatically before sending.',
+                'Ativado': 'Enabled',
+                'Modelo pode criar notas': 'Model can create notes',
+                'Permite que o modelo salve notas no vault.': 'Allow the model to save notes in the vault.',
+                'Quantidade de notas relevantes puxadas para contexto.': 'Number of relevant notes pulled into context.',
+                'Chars por nota': 'Chars per note',
+                'Limite de caracteres por nota usada como contexto.': 'Character limit per note used as context.',
+                'Sugestões de contexto': 'Context suggestions',
+                'Notas sugeridas automaticamente com base no que você está digitando.': 'Notes suggested automatically from what you type.',
+                'Mostra só a nota atual no graph local.': 'Show only the current note in local graph.',
+                'Profundidade do graph': 'Graph depth',
+                'Profundidade de expansão do local graph.': 'Expansion depth for the local graph.',
+                'Editor de nota': 'Note editor',
+                'Edite e salve a nota atual sem ocupar a sidebar.': 'Edit and save the current note without using the sidebar.',
+                'Provedores de modelo': 'Model providers',
+                'Preset carregado.': 'Preset loaded.',
+                'Nome visível do preset': 'Visible preset name',
+                'modelo-recomendado': 'recommended-model',
+                'Editando um provedor existente. Salve para aplicar ou cancele.': 'Editing an existing provider. Save to apply or cancel.',
+                'Adicionar': 'Add',
+                'Cancelar edição': 'Cancel edit',
+                'Sem atualização ainda.': 'No update yet.',
+                'Resumo dos provedores': 'Provider summary',
+                'Mostra o último sync e quantos providers de modelo estão salvos.': 'Shows the last sync and how many model providers are saved.',
+                'Atualizar lista': 'Refresh list',
+                'Busca novamente os provedores configurados com preset, URL e modelo.': 'Fetch configured providers again with preset, URL, and model.',
+                'Sessão local': 'Local session',
+                'Projeto atual': 'Current project',
+                'Pasta usada pela sessão web.': 'Folder used by the web session.',
+                'USER': 'USER',
+                'SISTEMA': 'SYSTEM',
+                'ASSISTANT': 'ASSISTANT',
+                'Pensando...': 'Thinking...',
+                'Pensando': 'Thinking',
+                'Digitando': 'Typing',
+                'Erro interno': 'Internal error',
+                'Falha ao carregar notas do Obsidian': 'Failed to load Obsidian notes',
+                'Falha ao abrir nota do Obsidian': 'Failed to open Obsidian note',
+                'Falha ao montar graph do Obsidian': 'Failed to build Obsidian graph',
+                'Falha ao salvar nota': 'Failed to save note',
+            },
+            pt: {},
+        };
+        UI_TRANSLATIONS.pt = Object.fromEntries(
+            Object.entries(UI_TRANSLATIONS.en).map(([pt, en]) => [en, pt])
+        );
+        UI_TRANSLATIONS.pt['Connected'] = 'Conectado';
+        UI_TRANSLATIONS.pt['Disconnected'] = 'Desconectado';
+        UI_TRANSLATIONS.pt['Connecting...'] = 'Conectando…';
+
+        let uiLocale = 'pt';
+
+        function tr(text, locale = uiLocale) {
+            return UI_TRANSLATIONS[locale]?.[text] || text;
+        }
+
+        function translateTextValue(value, locale = uiLocale) {
+            const trimmed = String(value || '').trim();
+            if (!trimmed) return value;
+            const translated = tr(trimmed, locale);
+            return translated === trimmed ? value : String(value).replace(trimmed, translated);
+        }
+
+        function applyWebLocale(locale) {
+            uiLocale = locale === 'en' ? 'en' : 'pt';
+            document.documentElement.lang = uiLocale === 'pt' ? 'pt-br' : 'en';
+            if (uiLocaleSelect) uiLocaleSelect.value = uiLocale;
+            document.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(el => {
+                el.setAttribute('placeholder', translateTextValue(el.getAttribute('placeholder')));
+            });
+            document.querySelectorAll('[title], [aria-label]').forEach(el => {
+                if (el.hasAttribute('title')) el.setAttribute('title', translateTextValue(el.getAttribute('title')));
+                if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', translateTextValue(el.getAttribute('aria-label')));
+            });
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+                acceptNode(node) {
+                    const parent = node.parentElement;
+                    if (!parent || ['SCRIPT', 'STYLE', 'CODE', 'PRE'].includes(parent.tagName)) {
+                        return NodeFilter.FILTER_REJECT;
+                    }
+                    return node.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+                }
+            });
+            const nodes = [];
+            while (walker.nextNode()) nodes.push(walker.currentNode);
+            nodes.forEach(node => {
+                node.nodeValue = translateTextValue(node.nodeValue);
+            });
+        }
+
+        async function loadWebLocale() {
+            const fallback = localStorage.getItem('opentony-ui-locale') || 'pt';
+            applyWebLocale(fallback);
+            try {
+                const res = await fetch('/api/ui-locale?t=' + Date.now(), { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                applyWebLocale(data.locale === 'en' ? 'en' : 'pt');
+            } catch {}
+        }
+
+        async function saveWebLocale(locale) {
+            const next = locale === 'en' ? 'en' : 'pt';
+            localStorage.setItem('opentony-ui-locale', next);
+            applyWebLocale(next);
+            try {
+                await fetch('/api/ui-locale', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ locale: next }),
+                });
+            } catch {}
+        }
+
+        function switchConfigTab(tabId) {
+            document.querySelectorAll('.settings-nav-btn').forEach(button => {
+                button.classList.toggle('active', button.getAttribute('data-config-tab') === tabId);
+            });
+            document.querySelectorAll('.settings-tab').forEach(panel => {
+                panel.classList.toggle('active', panel.getAttribute('data-config-panel') === tabId);
+            });
+        }
+
+        function applyCleanMode(enabled) {
+            document.body.classList.toggle('clean-mode', enabled);
+            if (cleanModeBtn) {
+                cleanModeBtn.textContent = tr(enabled ? 'Modo completo' : 'Modo limpo');
+            }
+            try {
+                localStorage.setItem('opentony-clean-mode', enabled ? '1' : '0');
+            } catch {}
+        }
+
+        function ensureAriaLabels() {
+            document.querySelectorAll('button,input,textarea,select').forEach(el => {
+                if (el.getAttribute('aria-label')) return;
+                const text = (el.textContent || '').trim();
+                const placeholder = el.getAttribute('placeholder') || '';
+                const id = el.getAttribute('id') || 'control';
+                el.setAttribute('aria-label', text || placeholder || id);
+            });
+        }
+
+        function toggleSidebar(forceOpenMobile = null) {
+            const isMobile = window.innerWidth < 768;
+            if (isMobile) {
+                const shouldOpen = forceOpenMobile ?? !document.body.classList.contains('mobile-sidebar-open');
+                document.body.classList.toggle('mobile-sidebar-open', shouldOpen);
+                return;
+            }
+            sidebarCollapsed = !sidebarCollapsed;
+            document.body.classList.toggle('sidebar-collapsed', sidebarCollapsed);
+        }
+
+        function syncResponsiveSidebarState() {
+            if (window.innerWidth < 768) {
+                document.body.classList.remove('sidebar-collapsed');
+                sidebarCollapsed = false;
+            } else {
+                document.body.classList.remove('mobile-sidebar-open');
+            }
+        }
+
+        // Renderização de mensagens com contraste garantido
+        function appendMessage(role, content, type = 'text') {
+            if (welcome) welcome.remove();
+            
+            const isUser = role === 'user';
+            const div = document.createElement('div');
+            div.className = `flex ${isUser ? 'justify-end' : 'justify-start'} message-appear mb-8`;
+            
+            const bubbleClass = isUser ? 'msg-user' : 'msg-bot';
+            if (type === 'error') div.classList.add('opacity-80');
+
+            const roleLabel = tr(isUser ? 'USER' : (type === 'system' ? 'SISTEMA' : 'ASSISTANT'));
+            const innerHtml = `
+                <div class="max-w-[85%] flex gap-4 ${isUser ? 'flex-row-reverse' : 'flex-row'}">
+                    <div class="w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center ${isUser ? 'bg-zinc-800' : 'bg-indigo-900/40 text-indigo-300'} border border-zinc-700 shadow-md">
+                        <i data-lucide="${isUser ? 'user' : 'bot'}" class="w-5 h-5"></i>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="role-label ${isUser ? 'text-right' : 'text-left'} px-1">
+                            ${roleLabel}
+                        </div>
+                        <div class="p-4 rounded-2xl ${bubbleClass} prose prose-invert prose-zinc max-w-none shadow-xl text-[15px] leading-relaxed">
+                            ${isUser ? content : marked.parse(content)}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            div.innerHTML = innerHtml;
+            chatWindow.appendChild(div);
+            lucide.createIcons({ scope: div });
+            
+            // Forçar scroll para o fim
+            setTimeout(() => {
+                chatWindow.scrollTo({ top: chatWindow.scrollHeight, behavior: 'smooth' });
+            }, 50);
+
+            if (!isUser) Prism.highlightAllUnder(div);
+            if (!suppressPersist) {
+                persistChatMessage(role, content, type);
+            }
+        }
+
+        function appendMessageNoPersist(role, content, type = 'text') {
+            suppressPersist = true;
+            appendMessage(role, content, type);
+            suppressPersist = false;
+        }
+
+        function setAssistantState(state, payload = '') {
+            if (state !== 'idle' && !awaitingAssistantTurn) return;
+            if (state === 'idle') {
+                assistantThinkingText = '';
+                if (assistantStatusIndicator) {
+                    assistantStatusIndicator.remove();
+                    assistantStatusIndicator = null;
+                    assistantStatusBody = null;
+                }
+                return;
+            }
+
+            if (!assistantStatusIndicator) {
+                if (welcome) welcome.remove();
+                const div = document.createElement('div');
+                div.className = 'flex justify-start message-appear mb-8';
+                div.innerHTML = `
+                    <div class="max-w-[85%] flex gap-4 flex-row">
+                        <div class="w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center bg-indigo-900/40 text-indigo-300 border border-zinc-700 shadow-md">
+                            <i data-lucide="bot" class="w-5 h-5"></i>
+                        </div>
+                        <div class="space-y-1.5">
+                            <div class="role-label text-left px-1">
+                                ASSISTANT
+                            </div>
+                            <div id="assistantStateBody" class="p-5 rounded-2xl msg-bot prose prose-invert prose-zinc max-w-none shadow-xl text-[16px] leading-relaxed" style="white-space: pre-wrap;"></div>
+                        </div>
+                    </div>
+                `;
+                chatWindow.appendChild(div);
+                lucide.createIcons({ scope: div });
+                assistantStatusIndicator = div;
+                assistantStatusBody = div.querySelector('#assistantStateBody');
+            }
+
+            if (!assistantStatusBody) return;
+
+            if (state === 'thinking') {
+                if (typeof payload === 'string' && payload.length > 0) {
+                    assistantThinkingText += payload;
+                }
+                const preview = assistantThinkingText.trim();
+                if (preview.length > 0) {
+                    assistantStatusBody.textContent = `${tr('Pensando...')}\n\n${preview.slice(-1000)}`;
+                } else {
+                    assistantStatusBody.innerHTML = `${tr('Pensando')}<span class="typing-dots"><span>.</span><span>.</span><span>.</span></span>`;
+                }
+            } else {
+                assistantStatusBody.innerHTML = `${tr('Digitando')}<span class="typing-dots"><span>.</span><span>.</span><span>.</span></span>`;
+            }
+
+            chatWindow.scrollTo({ top: chatWindow.scrollHeight, behavior: 'smooth' });
+        }
+
+        function hideThinkingIndicator() {
+            setAssistantState('idle');
+        }
+
+        function escapeHtml(text) {
+            return text
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function loadChatSessions() {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || '[]');
+                chatSessions = Array.isArray(parsed) ? parsed : [];
+            } catch {
+                chatSessions = [];
+            }
+            if (!Array.isArray(chatSessions) || chatSessions.length === 0) {
+                chatSessions = [{
+                    id: String(Date.now()),
+                    title: 'Novo chat',
+                    createdAt: Date.now(),
+                    messages: [],
+                }];
+            }
+            const storedActive = localStorage.getItem(CHAT_ACTIVE_KEY);
+            activeChatId = chatSessions.some(c => c.id === storedActive) ? storedActive : chatSessions[0].id;
+            saveChatSessions();
+        }
+
+        function saveChatSessions() {
+            localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatSessions));
+            localStorage.setItem(CHAT_ACTIVE_KEY, activeChatId);
+            renderChatHistory();
+        }
+
+        function getActiveChat() {
+            return chatSessions.find(chat => chat.id === activeChatId) || chatSessions[0];
+        }
+
+        function persistChatMessage(role, content, type) {
+            const chat = getActiveChat();
+            if (!chat) return;
+            chat.messages.push({ role, content, type, at: Date.now() });
+            if (chat.title === 'Novo chat' && role === 'user') {
+                chat.title = (content || 'Novo chat').slice(0, 36);
+            }
+            saveChatSessions();
+        }
+
+        function renderChatHistory() {
+            if (!chatHistoryList) return;
+            chatHistoryList.innerHTML = chatSessions
+                .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+                .map(chat => `
+                    <button data-chat-id="${chat.id}" class="chat-history-item w-full text-left ${chat.id === activeChatId ? 'active' : ''}">
+                        <div class="truncate">${escapeHtml(chat.title || 'Novo chat')}</div>
+                        <div class="text-[10px] text-zinc-500 mt-1">${(chat.messages || []).length} msgs</div>
+                    </button>
+                `)
+                .join('');
+        }
+
+        function renderActiveChatMessages() {
+            const chat = getActiveChat();
+            chatWindow.innerHTML = '';
+            if (!chat || !Array.isArray(chat.messages) || chat.messages.length === 0) {
+                chatWindow.innerHTML = '<div class="text-zinc-500 text-sm p-6">Chat vazio. Envie uma mensagem para começar.</div>';
+                return;
+            }
+            for (const msg of chat.messages) {
+                appendMessageNoPersist(msg.role || 'bot', msg.content || '', msg.type || 'text');
+            }
+        }
+
+        function createNewChat() {
+            const chat = {
+                id: String(Date.now() + Math.random()),
+                title: 'Novo chat',
+                createdAt: Date.now(),
+                messages: [],
+            };
+            chatSessions.push(chat);
+            activeChatId = chat.id;
+            saveChatSessions();
+            renderActiveChatMessages();
+        }
+
+        function getSelectedModelProviderPreset() {
+            const presetId = modelProviderPresetSelect ? modelProviderPresetSelect.value : 'ollama';
+            return {
+                id: presetId,
+                ...(MODEL_PROVIDER_PRESETS[presetId] || MODEL_PROVIDER_PRESETS.ollama),
+            };
+        }
+
+        function syncModelProviderPresetForm() {
+            if (editingModelProviderId) {
+                return;
+            }
+            const preset = getSelectedModelProviderPreset();
+            if (modelProviderLabelInput && !modelProviderLabelInput.value.trim()) {
+                modelProviderLabelInput.value = preset.label;
+            }
+            if (modelProviderBaseUrlInput) {
+                modelProviderBaseUrlInput.value = preset.baseUrl;
+            }
+            if (modelProviderModelInput) {
+                modelProviderModelInput.value = preset.model;
+            }
+            if (modelProviderApiKeyInput) {
+                modelProviderApiKeyInput.placeholder = preset.apiKeyOptional ? 'Opcional para local / proxy' : 'sk-...';
+            }
+            if (modelProviderPresetHint) {
+                modelProviderPresetHint.innerHTML = `${preset.displayName}: ${preset.hint} Modelo sugerido: ${preset.model}<br/><span class="text-blue-400">Dica: Use ";" para múltiplos endpoints/chaves (ex: url1; url2) para failover automático.</span>`;
+            }
+        }
+
+        function updateModelProviderFormMode() {
+            const editing = !!editingModelProviderId;
+            if (modelProviderEditBanner) modelProviderEditBanner.classList.toggle('hidden', !editing);
+            if (modelProviderCancelEditBtn) modelProviderCancelEditBtn.classList.toggle('hidden', !editing);
+            if (modelProviderAddBtn) {
+                modelProviderAddBtn.textContent = editing ? 'Salvar alterações' : 'Adicionar';
+            }
+            if (modelProviderApiKeyInput) {
+                if (editing) {
+                    modelProviderApiKeyInput.placeholder = 'Em branco = manter a chave já salva';
+                } else {
+                    const preset = getSelectedModelProviderPreset();
+                    modelProviderApiKeyInput.placeholder = preset.apiKeyOptional
+                        ? 'Opcional para local / proxy'
+                        : 'sk-...';
+                }
+            }
+        }
+
+        function cancelEditModelProvider() {
+            editingModelProviderId = null;
+            if (modelProviderApiKeyInput) modelProviderApiKeyInput.value = '';
+            updateModelProviderFormMode();
+            syncModelProviderPresetForm();
+        }
+
+        function beginEditModelProvider(id) {
+            const item = lastModelProviderItems.find(x => x.id === id);
+            if (!item) return;
+            editingModelProviderId = id;
+            if (modelProviderPresetSelect) {
+                const pid = (item.providerId || '').trim();
+                const hasOpt = [...modelProviderPresetSelect.options].some(o => o.value === pid);
+                modelProviderPresetSelect.value = hasOpt ? pid : 'ollama';
+            }
+            if (modelProviderLabelInput) modelProviderLabelInput.value = item.label || '';
+            if (modelProviderBaseUrlInput) modelProviderBaseUrlInput.value = item.baseUrl || '';
+            if (modelProviderModelInput) modelProviderModelInput.value = item.model || '';
+            if (modelProviderApiKeyInput) modelProviderApiKeyInput.value = '';
+            const preset = getSelectedModelProviderPreset();
+            if (modelProviderPresetHint) {
+                modelProviderPresetHint.innerHTML = `${preset.displayName}: ${preset.hint} Modelo sugerido: ${preset.model}<br/><span class="text-blue-400">Dica: Use ";" para múltiplos endpoints/chaves (ex: url1; url2) para failover automático.</span>`;
+            }
+            updateModelProviderFormMode();
+            setModelProviderStatus('Editando: ajuste os campos e salve.', false);
+        }
+
+        function setModelProviderStatus(message, isError = false) {
+            if (!modelProviderStatus) return;
+            modelProviderStatus.textContent = message;
+            modelProviderStatus.className = isError ? 'text-[11px] text-red-400' : 'text-[11px] text-zinc-500';
+            if (configModelProvidersStatus) {
+                configModelProvidersStatus.textContent = message;
+            }
+        }
+
+        function renderModelProviders(items) {
+            if (!modelProviderList) return;
+            if (!Array.isArray(items) || items.length === 0) {
+                modelProviderList.innerHTML = '<div class="text-zinc-500">Nenhum provedor cadastrado ainda.</div>';
+                return;
+            }
+            modelProviderList.innerHTML = items.map(item => `
+                <div class="border border-zinc-800 rounded-xl px-3 py-2 bg-zinc-900/60 space-y-2">
+                    <div class="flex items-start justify-between gap-2 flex-wrap">
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm text-zinc-100 font-medium truncate">${escapeHtml(item.label || item.providerId || 'Provider')}</div>
+                            <div class="text-[11px] text-zinc-400 truncate">${escapeHtml(item.providerId || '')}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" data-mpp-edit="${escapeHtml(item.id || '')}" class="text-[10px] px-2 py-0.5 rounded bg-zinc-700 hover:bg-zinc-600 text-white">Editar</button>
+                            <button type="button" data-mpp-remove="${escapeHtml(item.id || '')}" class="text-[10px] px-2 py-0.5 rounded bg-red-700 hover:bg-red-600 text-white">Remover</button>
+                        </div>
+                    </div>
+                    <div class="grid md:grid-cols-3 gap-2 text-[11px]">
+                        <div class="rounded border border-zinc-800 bg-black/30 px-2 py-1">
+                            <div class="text-zinc-500 uppercase tracking-wide">Base URL</div>
+                            <code class="text-zinc-200 break-all">${escapeHtml(item.baseUrl || '')}</code>
+                        </div>
+                        <div class="rounded border border-zinc-800 bg-black/30 px-2 py-1">
+                            <div class="text-zinc-500 uppercase tracking-wide">Modelo</div>
+                            <code class="text-zinc-200 break-all">${escapeHtml(item.model || '')}</code>
+                        </div>
+                        <div class="rounded border border-zinc-800 bg-black/30 px-2 py-1">
+                            <div class="text-zinc-500 uppercase tracking-wide">Chave</div>
+                            <code class="text-zinc-200 break-all">${escapeHtml(item.masked || '')}</code>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function loadModelProviders() {
+            try {
+                const res = await fetch('/api/model-provider-keys?t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                const items = Array.isArray(data.entries) ? data.entries : [];
+                lastModelProviderItems = items;
+                renderModelProviders(items);
+                const summary = items.length === 0
+                    ? 'Nenhum provedor salvo.'
+                    : `Atualizado ${new Date().toLocaleTimeString()} • ${items.length} provider(s)`;
+                setModelProviderStatus(summary, false);
+            } catch (error) {
+                lastModelProviderItems = [];
+                setModelProviderStatus('Falha ao carregar provedores.', true);
+            }
+        }
+
+        async function addModelProvider() {
+            const preset = getSelectedModelProviderPreset();
+            const label = modelProviderLabelInput ? modelProviderLabelInput.value.trim() : preset.label;
+            const baseUrl = modelProviderBaseUrlInput ? modelProviderBaseUrlInput.value.trim() : preset.baseUrl;
+            const model = modelProviderModelInput ? modelProviderModelInput.value.trim() : preset.model;
+            const apiKey = modelProviderApiKeyInput ? modelProviderApiKeyInput.value.trim() : '';
+            const editing = !!editingModelProviderId;
+            if (!baseUrl || !model) {
+                setModelProviderStatus('Base URL e modelo sao obrigatorios.', true);
+                return;
+            }
+            if (!editing && !apiKey && !preset.apiKeyOptional) {
+                setModelProviderStatus('Informe a API key desse provedor.', true);
+                return;
+            }
+            try {
+                const payload = {
+                    providerId: preset.id,
+                    label: label || preset.label,
+                    apiKey,
+                    baseUrl,
+                    model,
+                };
+                const url = editing
+                    ? '/api/model-provider-keys/' + encodeURIComponent(editingModelProviderId)
+                    : '/api/model-provider-keys';
+                const res = await fetch(url, {
+                    method: editing ? 'PUT' : 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                const data = await res.json().catch(() => ({}));
+                setModelProviderStatus(
+                    data.message ||
+                        (res.ok ? (editing ? 'Provedor atualizado.' : 'Provedor salvo.') : 'Falha ao salvar provedor.'),
+                    !res.ok,
+                );
+                if (res.ok) {
+                    cancelEditModelProvider();
+                    if (modelProviderApiKeyInput) modelProviderApiKeyInput.value = '';
+                }
+                await loadModelProviders();
+            } catch {
+                setModelProviderStatus('Erro de rede ao salvar provedor.', true);
+            }
+        }
+
+        async function removeModelProvider(id) {
+            try {
+                const res = await fetch('/api/model-provider-keys/' + encodeURIComponent(id), { method: 'DELETE' });
+                const data = await res.json();
+                setModelProviderStatus(
+                    data.message || (res.ok ? 'Provedor removido.' : 'Falha ao remover provedor.'),
+                    !res.ok,
+                );
+                if (editingModelProviderId === id) {
+                    cancelEditModelProvider();
+                }
+                await loadModelProviders();
+            } catch {
+                setModelProviderStatus('Erro de rede ao remover provedor.', true);
+            }
+        }
+
+        function renderObsidianList(filter = '') {
+            if (!obsidianList) return;
+            const normalized = (filter || '').trim().toLowerCase();
+            const filtered = obsidianItems.filter(item => item.toLowerCase().includes(normalized));
+            if (filtered.length === 0) {
+                obsidianList.innerHTML = '<div class="text-zinc-500 text-xs p-2">Nenhuma nota encontrada.</div>';
+                return;
+            }
+            obsidianList.innerHTML = filtered.map(item => `
+                <button data-note-path="${escapeHtml(item)}" class="w-full text-left px-2 py-1.5 rounded-md hover:bg-zinc-800 text-zinc-300 hover:text-white truncate" title="${escapeHtml(item)}">
+                    ${escapeHtml(item)}
+                </button>
+            `).join('');
+        }
+
+        function requestObsidianList() {
+            socket.emit('obsidian:list', 500);
+        }
+
+        function syncObsidianSettingsUi() {
+            if (obsidianAutoContextToggle) obsidianAutoContextToggle.checked = !!obsidianSettings.autoContext;
+            if (obsidianAllowModelNotesToggle) obsidianAllowModelNotesToggle.checked = !!obsidianSettings.allowModelNotes;
+            if (obsidianTopK) obsidianTopK.value = String(obsidianSettings.topK || 3);
+            if (obsidianMaxChars) obsidianMaxChars.value = String(obsidianSettings.maxCharsPerNote || 1200);
+            if (cfgAutoContext) cfgAutoContext.checked = !!obsidianSettings.autoContext;
+            if (cfgAllowModelNotes) cfgAllowModelNotes.checked = !!obsidianSettings.allowModelNotes;
+            if (cfgTopK) cfgTopK.value = String(obsidianSettings.topK || 3);
+            if (cfgMaxChars) cfgMaxChars.value = String(obsidianSettings.maxCharsPerNote || 1200);
+            if (obsidianLocalGraphToggleConfig && obsidianLocalGraphToggle) obsidianLocalGraphToggleConfig.checked = !!obsidianLocalGraphToggle.checked;
+            if (obsidianGraphDepthConfig && obsidianGraphDepth) obsidianGraphDepthConfig.value = String(obsidianGraphDepth.value || '2');
+            if (obsidianCurrentPathConfig && obsidianCurrentPath) obsidianCurrentPathConfig.value = obsidianCurrentPath.value || '';
+            if (obsidianEditorConfig && obsidianEditor) obsidianEditorConfig.value = obsidianEditor.value || '';
+        }
+
+        function saveObsidianSettingsFromUi() {
+            const next = {
+                autoContext: !!(obsidianAutoContextToggle && obsidianAutoContextToggle.checked),
+                allowModelNotes: !!(obsidianAllowModelNotesToggle && obsidianAllowModelNotesToggle.checked),
+                topK: Math.max(1, Math.min(10, Number(obsidianTopK ? obsidianTopK.value : 3) || 3)),
+                maxCharsPerNote: Math.max(200, Math.min(5000, Number(obsidianMaxChars ? obsidianMaxChars.value : 1200) || 1200)),
+            };
+            obsidianSettings = next;
+            socket.emit('obsidian:settings:set', next);
+        }
+
+        function renderObsidianSuggestions(items) {
+            if (!obsidianSuggestList) return;
+            if (!Array.isArray(items) || items.length === 0) {
+                obsidianSuggestList.innerHTML = '<div class="text-[11px] text-zinc-500">Sem sugestões no momento.</div>';
+                return;
+            }
+            obsidianSuggestList.innerHTML = items.map((item, index) => `
+                <div class="rounded border border-zinc-800 bg-zinc-900/60 p-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] text-zinc-300 truncate" title="${escapeHtml(item.path || '')}">${escapeHtml(item.path || '')}</span>
+                        <span class="ml-auto text-[10px] text-zinc-500">score ${Number(item.score || 0).toFixed(2)}</span>
+                        <button data-suggest-idx="${index}" class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-700 hover:bg-indigo-600 text-white">Inserir</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function requestContextSuggestions() {
+            const text = userInput ? userInput.value : '';
+            if (!text || text.trim().length < 8) {
+                renderObsidianSuggestions([]);
+                return;
+            }
+            socket.emit('obsidian:suggest-context', {
+                text,
+                topK: obsidianSettings.topK,
+                maxCharsPerNote: obsidianSettings.maxCharsPerNote,
+            });
+        }
+
+        function requestObsidianGraph() {
+            const localOnly = !!(obsidianLocalGraphToggle && obsidianLocalGraphToggle.checked);
+            const depth = obsidianGraphDepth ? Number(obsidianGraphDepth.value || '2') : 2;
+            if (obsidianGraphModalVisible) {
+                const modalLocalOnly = !!(obsidianGraphModalLocalOnly && obsidianGraphModalLocalOnly.checked);
+                const modalDepth = obsidianGraphModalDepth ? Number(obsidianGraphModalDepth.value || '2') : depth;
+                socket.emit('obsidian:graph', {
+                    limit: 1600,
+                    localOnly: modalLocalOnly,
+                    focus: obsidianCurrentNotePath,
+                    depth: modalDepth,
+                });
+                return;
+            }
+            socket.emit('obsidian:graph', {
+                limit: 1200,
+                localOnly,
+                focus: obsidianCurrentNotePath,
+                depth,
+            });
+        }
+
+        function getGraphContainer() {
+            if (obsidianGraphModalVisible && obsidianGraphModalCanvas) return obsidianGraphModalCanvas;
+            return obsidianGraphCanvas;
+        }
+
+        function renderObsidianGraph(payload) {
+            const graphContainer = getGraphContainer();
+            if (!graphContainer || !window.cytoscape) return;
+            const nodes = Array.isArray(payload.nodes) ? payload.nodes : [];
+            const edges = Array.isArray(payload.edges) ? payload.edges : [];
+            const elements = [
+                ...nodes.map(node => ({
+                    data: {
+                        id: node.id,
+                        label: node.label,
+                        degree: Number(node.degree || 0),
+                        incoming: Number(node.incoming || 0),
+                        outgoing: Number(node.outgoing || 0),
+                        isHub: Number(node.degree || 0) >= 8 ? 1 : 0,
+                    },
+                })),
+                ...edges.map((edge, idx) => ({
+                    data: {
+                        id: `e-${idx}-${edge.source}-${edge.target}`,
+                        source: edge.source,
+                        target: edge.target,
+                    },
+                })),
+            ];
+
+            if (obsidianCy) {
+                obsidianCy.destroy();
+                obsidianCy = null;
+            }
+            obsidianCy = window.cytoscape({
+                container: graphContainer,
+                elements,
+                style: [
+                    {
+                        selector: 'node',
+                        style: {
+                            'background-color': '#6366f1',
+                            'label': 'data(label)',
+                            'color': '#d4d4d8',
+                            'font-size': 9,
+                            'text-max-width': 120,
+                            'text-wrap': 'ellipsis',
+                            'width': 'mapData(degree, 0, 30, 8, 26)',
+                            'height': 'mapData(degree, 0, 30, 8, 26)',
+                        },
+                    },
+                    {
+                        selector: 'node[isHub = 1]',
+                        style: {
+                            'background-color': '#f59e0b',
+                        },
+                    },
+                    {
+                        selector: 'node[incoming > 0]',
+                        style: {
+                            'border-width': 'mapData(incoming, 0, 20, 0, 3)',
+                            'border-color': '#22d3ee',
+                        },
+                    },
+                    {
+                        selector: 'edge',
+                        style: {
+                            'width': 1,
+                            'line-color': '#3f3f46',
+                            'opacity': 0.5,
+                        },
+                    },
+                    {
+                        selector: 'node:selected',
+                        style: {
+                            'background-color': '#a78bfa',
+                            'border-width': 2,
+                            'border-color': '#e4e4e7',
+                        },
+                    },
+                ],
+                layout: {
+                    name: 'cose',
+                    animate: false,
+                    fit: true,
+                    padding: 16,
+                },
+            });
+
+            obsidianCy.on('tap', 'node', event => {
+                const id = event.target.data('id');
+                if (typeof id === 'string' && id.length > 0) {
+                    socket.emit('obsidian:open', { path: id, maxChars: 200000 });
+                }
+            });
+
+            if (obsidianGraphStats) {
+                const meta = payload.meta || {};
+                const localTag = meta.localOnly ? 'Local graph' : 'Graph global';
+                obsidianGraphStats.textContent =
+                    `${localTag} • nós ${nodes.length} • links ${edges.length}` +
+                    (meta.focus ? ` • foco: ${meta.focus}` : '');
+            }
+            if (obsidianGraphStatsConfig && obsidianGraphStats) {
+                obsidianGraphStatsConfig.textContent = obsidianGraphStats.textContent;
+            }
+            if (obsidianGraphModalStats) {
+                const meta = payload.meta || {};
+                const localTag = meta.localOnly ? 'Local' : 'Global';
+                obsidianGraphModalStats.textContent =
+                    `${localTag} • nós ${nodes.length} • links ${edges.length}` +
+                    (meta.focus ? ` • foco: ${meta.focus}` : '');
+            }
+        }
+
+        // Socket Events
+        try {
+            applyCleanMode(localStorage.getItem('opentony-clean-mode') === '1');
+        } catch {
+            applyCleanMode(false);
+        }
+        loadWebLocale();
+
+        function hideConnectionBanner() {
+            if (connectionBanner) connectionBanner.classList.add('hidden');
+        }
+
+        function showConnectionBanner(text) {
+            if (!connectionBanner || !connectionBannerText) return;
+            connectionBannerText.textContent = text;
+            connectionBanner.classList.remove('hidden');
+        }
+
+        function formatSocketConnectError(err) {
+            const raw =
+                err && typeof err === 'object'
+                    ? err.message || err.description || err.data || err.type
+                    : err
+                        ? String(err)
+                        : '';
+            const msg = (raw && String(raw).trim()) || 'Falha desconhecida ao conectar.';
+            if (/websocket error|xhr poll error|timeout|ECONNREFUSED|ERR_CONNECTION|failed/i.test(msg)) {
+                return (
+                    'Sem conexão com o OpenTony Web. Use o mesmo IP/porta do servidor (ex.: http://192.168.x.x:3000). ' +
+                    'No Android WebView, ative cleartext para HTTP. Firewall deve liberar a porta 3000.'
+                );
+            }
+            return msg;
+        }
+
+        if (connectionRetryBtn) {
+            connectionRetryBtn.addEventListener('click', () => {
+                hideConnectionBanner();
+                if (statusText) statusText.textContent = 'Conectando…';
+                if (statusDot) {
+                    statusDot.className = 'w-2.5 h-2.5 shrink-0 rounded-full bg-amber-400 animate-pulse';
+                }
+                try {
+                    if (!socket.connected) socket.connect();
+                } catch {
+                    window.location.reload();
+                }
+            });
+        }
+
+        socket.on('connect', () => {
+            hideConnectionBanner();
+            statusText.textContent = tr('Conectado');
+            statusDot.className = 'w-2.5 h-2.5 shrink-0 rounded-full status-connected-dot';
+            if (configConnectionState) configConnectionState.textContent = tr('Conectado');
+            socket.emit('start'); // Auto-start
+            socket.emit('obsidian:settings:get');
+            requestObsidianList();
+            syncModelProviderPresetForm();
+            loadModelProviders();
+            if (modelProviderPoll) clearInterval(modelProviderPoll);
+            modelProviderPoll = setInterval(loadModelProviders, 5000);
+            loadChatSessions();
+            renderActiveChatMessages();
+        });
+
+        socket.on('disconnect', () => {
+            statusText.textContent = tr('Desconectado');
+            statusDot.className = 'w-2.5 h-2.5 shrink-0 rounded-full status-disconnected-dot';
+            if (configConnectionState) configConnectionState.textContent = tr('Desconectado');
+            isReady = false;
+            if (modelProviderPoll) {
+                clearInterval(modelProviderPoll);
+                modelProviderPoll = null;
+            }
+        });
+
+        socket.on('connect_error', err => {
+            statusText.textContent = tr('Erro de conexão');
+            statusDot.className = 'w-2.5 h-2.5 shrink-0 rounded-full status-error-dot';
+            if (configConnectionState) configConnectionState.textContent = tr('Erro de conexão');
+            showConnectionBanner(formatSocketConnectError(err));
+        });
+
+        socket.on('reconnect_attempt', () => {
+            statusText.textContent = tr('Reconectando…');
+            statusDot.className = 'w-2.5 h-2.5 shrink-0 rounded-full status-reconnecting-dot';
+        });
+
+        socket.on('reconnect', () => {
+            hideConnectionBanner();
+        });
+
+        socket.on('message', (msg) => {
+            console.log('OpenTony:', msg);
+            if (msg.type === 'status' && msg.content === 'ready') {
+                isReady = true;
+                appendMessage('bot', uiLocale === 'pt' ? '_Conexão estabelecida. Como posso ajudar?_' : '_Connection established. How can I help?_', 'system');
+            } else if (msg.type === 'assistant_state') {
+                if (msg.state === 'thinking') {
+                    setAssistantState('thinking', typeof msg.content === 'string' ? msg.content : '');
+                } else if (msg.state === 'typing') {
+                    setAssistantState('typing');
+                }
+            } else if (msg.type === 'assistant_done') {
+                awaitingAssistantTurn = false;
+                hideThinkingIndicator();
+            } else if (msg.type === 'assistant') {
+                awaitingAssistantTurn = false;
+                hideThinkingIndicator();
+                appendMessage('bot', msg.content || '');
+            } else if (msg.type === 'error') {
+                awaitingAssistantTurn = false;
+                hideThinkingIndicator();
+                appendMessage('bot', msg.content || tr('Erro interno'), 'error');
+            } else if (msg.type === 'tool_progress') {
+                // Opcional: mostrar progresso de ferramentas
+            } else if (msg.type === 'system') {
+                appendMessage('bot', msg.content || '', 'system');
+            } else if (msg.type === 'obsidian_list') {
+                if (!msg.ok) {
+                    appendMessage('bot', msg.error || tr('Falha ao carregar notas do Obsidian'), 'error');
+                    return;
+                }
+                obsidianItems = Array.isArray(msg.items) ? msg.items : [];
+                renderObsidianList(obsidianSearchInput ? obsidianSearchInput.value : '');
+            } else if (msg.type === 'obsidian_open') {
+                if (!msg.ok) {
+                    appendMessage('bot', msg.error || tr('Falha ao abrir nota do Obsidian'), 'error');
+                    return;
+                }
+                const notePath = msg.path || 'Nota';
+                const noteContent = typeof msg.content === 'string' ? msg.content : '';
+                obsidianCurrentNotePath = notePath;
+                if (obsidianCurrentPath) obsidianCurrentPath.value = notePath;
+                if (obsidianEditor) obsidianEditor.value = noteContent;
+                if (obsidianCurrentPathConfig) obsidianCurrentPathConfig.value = notePath;
+                if (obsidianEditorConfig) obsidianEditorConfig.value = noteContent;
+                appendMessage('bot', `### Obsidian: ${notePath}\n\n\`\`\`md\n${noteContent}\n\`\`\``);
+                if (obsidianGraphVisible && obsidianLocalGraphToggle && obsidianLocalGraphToggle.checked) {
+                    requestObsidianGraph();
+                }
+            } else if (msg.type === 'obsidian_graph') {
+                if (!msg.ok) {
+                    appendMessage('bot', msg.error || tr('Falha ao montar graph do Obsidian'), 'error');
+                    return;
+                }
+                renderObsidianGraph(msg);
+            } else if (msg.type === 'obsidian_saved') {
+                if (!msg.ok) {
+                    appendMessage('bot', msg.error || tr('Falha ao salvar nota'), 'error');
+                    return;
+                }
+                const notePath = msg.path || (obsidianCurrentPath ? obsidianCurrentPath.value : 'nota');
+                obsidianCurrentNotePath = notePath;
+                if (obsidianCurrentPath) obsidianCurrentPath.value = notePath;
+                appendMessage('bot', `Nota salva: \`${notePath}\``, 'system');
+                requestObsidianList();
+                if (obsidianGraphVisible) requestObsidianGraph();
+            } else if (msg.type === 'obsidian_settings') {
+                if (msg.settings && typeof msg.settings === 'object') {
+                    obsidianSettings = {
+                        autoContext: !!msg.settings.autoContext,
+                        allowModelNotes: msg.settings.allowModelNotes !== false,
+                        topK: Math.max(1, Math.min(10, Number(msg.settings.topK || 3))),
+                        maxCharsPerNote: Math.max(200, Math.min(5000, Number(msg.settings.maxCharsPerNote || 1200))),
+                    };
+                    syncObsidianSettingsUi();
+                }
+            } else if (msg.type === 'obsidian_context_suggestions') {
+                if (!msg.ok) {
+                    renderObsidianSuggestions([]);
+                    return;
+                }
+                const items = Array.isArray(msg.items) ? msg.items : [];
+                renderObsidianSuggestions(items);
+                window.__obsidianSuggestions = items;
+            }
+        });
+
+        // Input handling
+        userInput.addEventListener('input', () => {
+            userInput.style.height = 'auto';
+            userInput.style.height = userInput.scrollHeight + 'px';
+            if (suggestTimer) clearTimeout(suggestTimer);
+            suggestTimer = setTimeout(requestContextSuggestions, 280);
+        });
+
+        chatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            awaitingAssistantTurn = true;
+            appendMessage('user', text);
+            socket.emit('message', { type: 'user', content: text });
+            setAssistantState('typing');
+            
+            userInput.value = '';
+            userInput.style.height = 'auto';
+        });
+
+        userInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                chatForm.dispatchEvent(new Event('submit'));
+            }
+        });
+
+        restartBtn.addEventListener('click', () => {
+            awaitingAssistantTurn = false;
+            hideThinkingIndicator();
+            chatWindow.innerHTML = '';
+            socket.emit('restart');
+            requestObsidianList();
+        });
+        if (stopBtn) {
+            stopBtn.addEventListener('click', () => {
+                awaitingAssistantTurn = false;
+                hideThinkingIndicator();
+                socket.emit('stop');
+            });
+        }
+
+        if (obsidianRefreshBtn) {
+            obsidianRefreshBtn.addEventListener('click', () => requestObsidianList());
+        }
+
+        if (obsidianGraphBtn) {
+            obsidianGraphBtn.addEventListener('click', () => {
+                obsidianGraphVisible = !obsidianGraphVisible;
+                if (obsidianGraphWrap) {
+                    obsidianGraphWrap.classList.toggle('hidden', !obsidianGraphVisible);
+                }
+                if (obsidianGraphVisible) {
+                    requestObsidianGraph();
+                }
+            });
+        }
+
+        if (openGraphModalBtn) {
+            openGraphModalBtn.addEventListener('click', () => {
+                obsidianGraphModalVisible = true;
+                if (obsidianGraphModal) obsidianGraphModal.classList.remove('hidden');
+                requestObsidianGraph();
+            });
+        }
+        if (closeGraphModalBtn) {
+            closeGraphModalBtn.addEventListener('click', () => {
+                obsidianGraphModalVisible = false;
+                if (obsidianGraphModal) obsidianGraphModal.classList.add('hidden');
+                if (obsidianCy) {
+                    obsidianCy.destroy();
+                    obsidianCy = null;
+                }
+            });
+        }
+        if (obsidianGraphModalRefresh) {
+            obsidianGraphModalRefresh.addEventListener('click', () => requestObsidianGraph());
+        }
+        if (obsidianGraphModalLocalOnly) {
+            obsidianGraphModalLocalOnly.addEventListener('change', () => requestObsidianGraph());
+        }
+        if (obsidianGraphModalDepth) {
+            obsidianGraphModalDepth.addEventListener('change', () => requestObsidianGraph());
+        }
+
+        if (obsidianLocalGraphToggle) {
+            obsidianLocalGraphToggle.addEventListener('change', () => {
+                if (obsidianGraphVisible) requestObsidianGraph();
+            });
+        }
+        if (obsidianLocalGraphToggleConfig) {
+            obsidianLocalGraphToggleConfig.addEventListener('change', () => {
+                if (obsidianLocalGraphToggle) obsidianLocalGraphToggle.checked = obsidianLocalGraphToggleConfig.checked;
+                if (obsidianGraphVisible) requestObsidianGraph();
+            });
+        }
+        if (obsidianGraphDepth) {
+            obsidianGraphDepth.addEventListener('change', () => {
+                if (obsidianGraphVisible) requestObsidianGraph();
+            });
+        }
+        if (obsidianGraphDepthConfig) {
+            obsidianGraphDepthConfig.addEventListener('change', () => {
+                if (obsidianGraphDepth) obsidianGraphDepth.value = obsidianGraphDepthConfig.value;
+                if (obsidianGraphVisible) requestObsidianGraph();
+            });
+        }
+
+        if (obsidianSearchInput) {
+            obsidianSearchInput.addEventListener('input', () => {
+                renderObsidianList(obsidianSearchInput.value);
+            });
+        }
+
+        if (obsidianList) {
+            obsidianList.addEventListener('click', (event) => {
+                const target = event.target.closest('[data-note-path]');
+                if (!target) return;
+                const notePath = target.getAttribute('data-note-path');
+                if (!notePath) return;
+                socket.emit('obsidian:open', { path: notePath, maxChars: 200000 });
+            });
+        }
+
+        if (obsidianSaveBtn) {
+            obsidianSaveBtn.addEventListener('click', () => {
+                const path = obsidianCurrentPath ? obsidianCurrentPath.value.trim() : '';
+                const content = obsidianEditor ? obsidianEditor.value : '';
+                socket.emit('obsidian:save', { path, content });
+            });
+        }
+        if (obsidianSaveBtnConfig) {
+            obsidianSaveBtnConfig.addEventListener('click', () => {
+                const path = obsidianCurrentPathConfig ? obsidianCurrentPathConfig.value.trim() : '';
+                const content = obsidianEditorConfig ? obsidianEditorConfig.value : '';
+                if (obsidianCurrentPath) obsidianCurrentPath.value = path;
+                if (obsidianEditor) obsidianEditor.value = content;
+                socket.emit('obsidian:save', { path, content });
+            });
+        }
+
+        if (obsidianNewBtn) {
+            obsidianNewBtn.addEventListener('click', () => {
+                const path = window.prompt('Caminho da nova nota (opcional). Deixe vazio para auto salvar em /auto');
+                obsidianCurrentNotePath = (path || '').trim();
+                if (obsidianCurrentPath) obsidianCurrentPath.value = obsidianCurrentNotePath;
+                if (obsidianEditor && !obsidianEditor.value.trim()) {
+                    const title = obsidianCurrentNotePath
+                        ? obsidianCurrentNotePath.replace(/\.md$/i, '')
+                        : 'Nova Nota'
+                    obsidianEditor.value = `# ${title}\n\n`;
+                }
+                socket.emit('obsidian:save', {
+                    path: obsidianCurrentNotePath,
+                    content: obsidianEditor ? obsidianEditor.value : '',
+                });
+            });
+        }
+        if (obsidianNewBtnConfig) {
+            obsidianNewBtnConfig.addEventListener('click', () => {
+                const path = window.prompt('Caminho da nova nota (opcional). Deixe vazio para auto salvar em /auto');
+                obsidianCurrentNotePath = (path || '').trim();
+                if (obsidianCurrentPathConfig) obsidianCurrentPathConfig.value = obsidianCurrentNotePath;
+                if (obsidianEditorConfig && !obsidianEditorConfig.value.trim()) {
+                    const title = obsidianCurrentNotePath
+                        ? obsidianCurrentNotePath.replace(/\.md$/i, '')
+                        : 'Nova Nota';
+                    obsidianEditorConfig.value = `# ${title}\n\n`;
+                }
+                if (obsidianCurrentPath) obsidianCurrentPath.value = obsidianCurrentPathConfig ? obsidianCurrentPathConfig.value : '';
+                if (obsidianEditor) obsidianEditor.value = obsidianEditorConfig ? obsidianEditorConfig.value : '';
+                socket.emit('obsidian:save', {
+                    path: obsidianCurrentNotePath,
+                    content: obsidianEditorConfig ? obsidianEditorConfig.value : '',
+                });
+            });
+        }
+
+        if (obsidianAutoContextToggle) {
+            obsidianAutoContextToggle.addEventListener('change', saveObsidianSettingsFromUi);
+        }
+        if (obsidianAllowModelNotesToggle) {
+            obsidianAllowModelNotesToggle.addEventListener('change', saveObsidianSettingsFromUi);
+        }
+        if (obsidianTopK) {
+            obsidianTopK.addEventListener('change', () => {
+                saveObsidianSettingsFromUi();
+                requestContextSuggestions();
+            });
+        }
+        if (obsidianMaxChars) {
+            obsidianMaxChars.addEventListener('change', () => {
+                saveObsidianSettingsFromUi();
+                requestContextSuggestions();
+            });
+        }
+        if (obsidianSuggestList) {
+            obsidianSuggestList.addEventListener('click', event => {
+                const target = event.target.closest('[data-suggest-idx]');
+                if (!target) return;
+                const idx = Number(target.getAttribute('data-suggest-idx'));
+                const list = Array.isArray(window.__obsidianSuggestions) ? window.__obsidianSuggestions : [];
+                const item = list[idx];
+                if (!item || typeof item.path !== 'string') return;
+                socket.emit('obsidian:open', { path: item.path, maxChars: obsidianSettings.maxCharsPerNote });
+            });
+        }
+
+        if (cleanModeBtn) {
+            cleanModeBtn.addEventListener('click', () => {
+                const enabled = !document.body.classList.contains('clean-mode');
+                applyCleanMode(enabled);
+            });
+        }
+
+        if (sidebarToggleBtn) {
+            sidebarToggleBtn.addEventListener('click', () => toggleSidebar());
+            sidebarToggleBtn.addEventListener('keydown', event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    toggleSidebar();
+                }
+            });
+        }
+        if (sidebarOverlay) {
+            sidebarOverlay.addEventListener('click', () => toggleSidebar(false));
+        }
+
+        window.addEventListener('resize', syncResponsiveSidebarState);
+
+        document.querySelectorAll('.section-toggle').forEach(button => {
+            button.addEventListener('click', () => {
+                const targetId = button.getAttribute('data-target');
+                if (!targetId) return;
+                const section = button.closest('.sidebar-section');
+                if (!section) return;
+                section.classList.toggle('collapsed');
+            });
+        });
+
+        document.querySelectorAll('.settings-nav-btn').forEach(button => {
+            button.addEventListener('click', () => {
+                const tabId = button.getAttribute('data-config-tab');
+                if (!tabId) return;
+                switchConfigTab(tabId);
+            });
+        });
+
+        if (newChatBtn) {
+            newChatBtn.addEventListener('click', createNewChat);
+        }
+        if (uiLocaleSelect) {
+            uiLocaleSelect.addEventListener('change', () => {
+                saveWebLocale(uiLocaleSelect.value);
+            });
+        }
+        if (chatHistoryList) {
+            chatHistoryList.addEventListener('click', event => {
+                const target = event.target.closest('[data-chat-id]');
+                if (!target) return;
+                const id = target.getAttribute('data-chat-id');
+                if (!id) return;
+                activeChatId = id;
+                saveChatSessions();
+                renderActiveChatMessages();
+            });
+        }
+
+        if (openConfigBtn) {
+            openConfigBtn.addEventListener('click', () => {
+                if (cfgAutoContext) cfgAutoContext.checked = !!obsidianSettings.autoContext;
+                if (cfgAllowModelNotes) cfgAllowModelNotes.checked = !!obsidianSettings.allowModelNotes;
+                if (cfgTopK) cfgTopK.value = String(obsidianSettings.topK || 3);
+                if (cfgMaxChars) cfgMaxChars.value = String(obsidianSettings.maxCharsPerNote || 1200);
+                switchConfigTab('general');
+                configModal.classList.remove('hidden');
+            });
+        }
+        if (closeConfigBtn) {
+            closeConfigBtn.addEventListener('click', () => configModal.classList.add('hidden'));
+        }
+        if (saveConfigBtn) {
+            saveConfigBtn.addEventListener('click', () => {
+                obsidianSettings = {
+                    autoContext: !!(cfgAutoContext && cfgAutoContext.checked),
+                    allowModelNotes: !!(cfgAllowModelNotes && cfgAllowModelNotes.checked),
+                    topK: Math.max(1, Math.min(10, Number(cfgTopK ? cfgTopK.value : 3) || 3)),
+                    maxCharsPerNote: Math.max(200, Math.min(5000, Number(cfgMaxChars ? cfgMaxChars.value : 1200) || 1200)),
+                };
+                syncObsidianSettingsUi();
+                socket.emit('obsidian:settings:set', obsidianSettings);
+                configModal.classList.add('hidden');
+            });
+        }
+        if (cfgToggleCleanMode) {
+            cfgToggleCleanMode.addEventListener('click', () => {
+                const enabled = !document.body.classList.contains('clean-mode');
+                applyCleanMode(enabled);
+            });
+        }
+        if (cfgRestartSessionBtn) {
+            cfgRestartSessionBtn.addEventListener('click', () => {
+                awaitingAssistantTurn = false;
+                hideThinkingIndicator();
+                chatWindow.innerHTML = '';
+                socket.emit('restart');
+                requestObsidianList();
+            });
+        }
+        if (cfgRefreshProvidersBtn) {
+            cfgRefreshProvidersBtn.addEventListener('click', () => {
+                loadModelProviders();
+            });
+        }
+        if (clearChatHistoryBtn) {
+            clearChatHistoryBtn.addEventListener('click', () => {
+                localStorage.removeItem(CHAT_STORAGE_KEY);
+                localStorage.removeItem(CHAT_ACTIVE_KEY);
+                chatSessions = [];
+                createNewChat();
+                configModal.classList.add('hidden');
+            });
+        }
+
+        if (modelProviderPresetSelect) {
+            modelProviderPresetSelect.addEventListener('change', () => {
+                if (editingModelProviderId) {
+                    cancelEditModelProvider();
+                }
+                if (modelProviderLabelInput) {
+                    modelProviderLabelInput.value = '';
+                }
+                syncModelProviderPresetForm();
+            });
+        }
+        if (modelProviderAddBtn) {
+            modelProviderAddBtn.addEventListener('click', addModelProvider);
+        }
+        if (modelProviderCancelEditBtn) {
+            modelProviderCancelEditBtn.addEventListener('click', () => {
+                cancelEditModelProvider();
+                setModelProviderStatus('Edição cancelada.', false);
+            });
+        }
+        if (modelProviderApiKeyInput) {
+            modelProviderApiKeyInput.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    addModelProvider();
+                }
+            });
+        }
+        if (modelProviderRefreshBtn) {
+            modelProviderRefreshBtn.addEventListener('click', loadModelProviders);
+        }
+        if (modelProviderList) {
+            modelProviderList.addEventListener('click', event => {
+                const rm = event.target.closest('[data-mpp-remove]');
+                if (rm) {
+                    const id = rm.getAttribute('data-mpp-remove');
+                    if (id) removeModelProvider(id);
+                    return;
+                }
+                const ed = event.target.closest('[data-mpp-edit]');
+                if (ed) {
+                    const id = ed.getAttribute('data-mpp-edit');
+                    if (id) beginEditModelProvider(id);
+                }
+            });
+        }
+
+        updateModelProviderFormMode();
+        syncModelProviderPresetForm();
+        syncResponsiveSidebarState();
+        ensureAriaLabels();
+    </script>
+</body>
+</html>

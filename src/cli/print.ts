@@ -135,9 +135,10 @@ import omit from 'lodash-es/omit.js'
 import reject from 'lodash-es/reject.js'
 import { isPolicyAllowed } from 'src/services/policyLimits/index.js'
 import type { ReplBridgeHandle } from 'src/bridge/replBridge.js'
-import { getRemoteSessionUrl } from 'src/constants/product.js'
-import { buildBridgeConnectUrl } from 'src/bridge/bridgeStatusUtil.js'
-import { extractInboundMessageFields } from 'src/bridge/inboundMessages.js'
+import {
+  buildRemoteControlEnabledPayload,
+  createSdkRemoteControlCallbacks,
+} from 'src/bridge/sdkRemoteControl.js'
 import { resolveAndPrepend } from 'src/bridge/inboundAttachments.js'
 import type { CanUseToolFn } from 'src/hooks/useCanUseTool.js'
 import { hasPermissionsToUseTool } from 'src/utils/permissions/permissions.js'
@@ -3883,91 +3884,80 @@ function runHeadlessStreaming(
           if (message.request.enabled) {
             if (bridgeHandle) {
               // Already connected
-              sendControlResponseSuccess(message, {
-                session_url: getRemoteSessionUrl(
-                  bridgeHandle.bridgeSessionId,
-                  bridgeHandle.sessionIngressUrl,
-                ),
-                connect_url: buildBridgeConnectUrl(
-                  bridgeHandle.environmentId,
-                  bridgeHandle.sessionIngressUrl,
-                ),
-                environment_id: bridgeHandle.environmentId,
-              })
+              sendControlResponseSuccess(
+                message,
+                buildRemoteControlEnabledPayload(bridgeHandle),
+              )
             } else {
               // initReplBridge surfaces gate-failure reasons via
               // onStateChange('failed', detail) before returning null.
               // Capture so the control-response error is actionable
               // ("/login", "disabled by your organization's policy", etc.)
               // instead of a generic "initialization failed".
-              let bridgeFailureDetail: string | undefined
+              const remoteControlCallbacks = createSdkRemoteControlCallbacks({
+                enqueuePrompt(content, uuid) {
+                  enqueue({
+                    value: content,
+                    mode: 'prompt' as const,
+                    uuid,
+                    skipSlashCommands: true,
+                  })
+                  void run()
+                },
+                onPermissionResponse(response) {
+                  // Forward bridge permission responses into the
+                  // stdin processing loop so they resolve pending
+                  // permission requests from the SDK consumer.
+                  structuredIO.injectControlResponse(response)
+                },
+                onInterrupt() {
+                  abortController?.abort()
+                },
+                onSetModel(model) {
+                  const resolved =
+                    model === 'default' ? getDefaultMainLoopModel() : model
+                  activeUserSpecifiedModel = resolved
+                  setMainLoopModelOverride(resolved)
+                },
+                onSetMaxThinkingTokens(maxTokens) {
+                  if (maxTokens === null) {
+                    options.thinkingConfig = undefined
+                  } else if (maxTokens === 0) {
+                    options.thinkingConfig = { type: 'disabled' }
+                  } else {
+                    options.thinkingConfig = {
+                      type: 'enabled',
+                      budgetTokens: maxTokens,
+                    }
+                  }
+                },
+                onStateChange(state, detail) {
+                  logForDebugging(
+                    `[bridge:sdk] State change: ${state}${detail ? ` — ${detail}` : ''}`,
+                  )
+                  output.enqueue({
+                    type: 'system' as StdoutMessage['type'],
+                    subtype: 'bridge_state' as string,
+                    state,
+                    detail,
+                    uuid: randomUUID(),
+                    session_id: getSessionId(),
+                  } as StdoutMessage)
+                },
+              })
               try {
                 const { initReplBridge } = await import(
                   'src/bridge/initReplBridge.js'
                 )
                 const handle = await initReplBridge({
-                  onInboundMessage(msg) {
-                    const fields = extractInboundMessageFields(msg)
-                    if (!fields) return
-                    const { content, uuid } = fields
-                    enqueue({
-                      value: content,
-                      mode: 'prompt' as const,
-                      uuid,
-                      skipSlashCommands: true,
-                    })
-                    void run()
-                  },
-                  onPermissionResponse(response) {
-                    // Forward bridge permission responses into the
-                    // stdin processing loop so they resolve pending
-                    // permission requests from the SDK consumer.
-                    structuredIO.injectControlResponse(response)
-                  },
-                  onInterrupt() {
-                    abortController?.abort()
-                  },
-                  onSetModel(model) {
-                    const resolved =
-                      model === 'default' ? getDefaultMainLoopModel() : model
-                    activeUserSpecifiedModel = resolved
-                    setMainLoopModelOverride(resolved)
-                  },
-                  onSetMaxThinkingTokens(maxTokens) {
-                    if (maxTokens === null) {
-                      options.thinkingConfig = undefined
-                    } else if (maxTokens === 0) {
-                      options.thinkingConfig = { type: 'disabled' }
-                    } else {
-                      options.thinkingConfig = {
-                        type: 'enabled',
-                        budgetTokens: maxTokens,
-                      }
-                    }
-                  },
-                  onStateChange(state, detail) {
-                    if (state === 'failed') {
-                      bridgeFailureDetail = detail
-                    }
-                    logForDebugging(
-                      `[bridge:sdk] State change: ${state}${detail ? ` — ${detail}` : ''}`,
-                    )
-                    output.enqueue({
-                      type: 'system' as StdoutMessage['type'],
-                      subtype: 'bridge_state' as string,
-                      state,
-                      detail,
-                      uuid: randomUUID(),
-                      session_id: getSessionId(),
-                    } as StdoutMessage)
-                  },
+                  ...remoteControlCallbacks.callbacks,
                   initialMessages:
                     mutableMessages.length > 0 ? mutableMessages : undefined,
                 })
                 if (!handle) {
                   sendControlResponseError(
                     message,
-                    bridgeFailureDetail ??
+                    remoteControlCallbacks.getFailureDetail() ??
                       'Remote Control initialization failed',
                   )
                 } else {
@@ -3982,17 +3972,10 @@ function runHeadlessStreaming(
                   structuredIO.setOnControlRequestResolved(requestId => {
                     handle.sendControlCancelRequest(requestId)
                   })
-                  sendControlResponseSuccess(message, {
-                    session_url: getRemoteSessionUrl(
-                      handle.bridgeSessionId,
-                      handle.sessionIngressUrl,
-                    ),
-                    connect_url: buildBridgeConnectUrl(
-                      handle.environmentId,
-                      handle.sessionIngressUrl,
-                    ),
-                    environment_id: handle.environmentId,
-                  })
+                  sendControlResponseSuccess(
+                    message,
+                    buildRemoteControlEnabledPayload(handle),
+                  )
                 }
               } catch (err) {
                 sendControlResponseError(message, errorMessage(err))
@@ -5026,7 +5009,7 @@ async function loadInitialMessages(
       )
       if (!parsedSessionId) {
         let errorMessage =
-          'Error: --resume requires a valid session ID when used with --print. Usage: claude -p --resume <session-id>'
+          'Error: --resume requires a valid session ID when used with --print. Usage: opentony -p --resume <session-id>'
         if (typeof options.resume === 'string') {
           errorMessage += `. Session IDs must be in UUID format (e.g., 550e8400-e29b-41d4-a716-446655440000). Provided value "${options.resume}" is not a valid UUID`
         }

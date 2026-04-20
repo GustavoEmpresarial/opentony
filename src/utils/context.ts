@@ -13,6 +13,7 @@ export const MODEL_CONTEXT_WINDOW_DEFAULT = 200_000
 // the effective context (this minus output token reservation) stays positive,
 // otherwise auto-compact fires on every message (issue #635).
 export const OPENAI_FALLBACK_CONTEXT_WINDOW = 128_000
+const warnedUnknownOpenAIContextModels = new Set<string>()
 
 // Maximum output tokens for compact operations
 export const COMPACT_MAX_OUTPUT_TOKENS = 20_000
@@ -91,10 +92,13 @@ export function getContextWindowForModel(
     if (openaiWindow !== undefined) {
       return openaiWindow
     }
-    console.error(
-      `[context] Warning: model "${model}" not in context window table — using conservative 128k default. ` +
-      'Add it to src/utils/model/openaiContextWindows.ts for accurate compaction.',
-    )
+    if (!warnedUnknownOpenAIContextModels.has(model)) {
+      warnedUnknownOpenAIContextModels.add(model)
+      console.error(
+        `[context] Warning: model "${model}" not in context window table — using conservative 128k default. ` +
+        'Add it to src/utils/model/openaiContextWindows.ts for accurate compaction.',
+      )
+    }
     return OPENAI_FALLBACK_CONTEXT_WINDOW
   }
 
@@ -189,17 +193,9 @@ export function getModelMaxOutputTokens(model: string): {
     }
   }
 
-  // OpenAI-compatible provider — use known output limits to avoid 400 errors
-  if (
-    isEnvTruthy(process.env.CLAUDE_CODE_USE_OPENAI) ||
-    isEnvTruthy(process.env.CLAUDE_CODE_USE_GEMINI) ||
-    isEnvTruthy(process.env.CLAUDE_CODE_USE_GITHUB) ||
-    isEnvTruthy(process.env.CLAUDE_CODE_USE_MISTRAL)
-  ) {
-    const openaiMax = getOpenAIMaxOutputTokens(model)
-    if (openaiMax !== undefined) {
-      return { default: openaiMax, upperLimit: openaiMax }
-    }
+  const knownOpenAIMax = getOpenAIMaxOutputTokens(model)
+  if (knownOpenAIMax !== undefined) {
+    return { default: knownOpenAIMax, upperLimit: knownOpenAIMax }
   }
 
   const m = getCanonicalName(model)

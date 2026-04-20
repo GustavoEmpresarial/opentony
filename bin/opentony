@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+
+/**
+ * OpenTony — Tony Code with any LLM
+ *
+ * This wrapper forces a separate config home so OpenTony does not share
+ * global Claude settings.
+ *
+ * If dist/cli.mjs exists (built), run that. Otherwise, tell the user to
+ * build first or use `bun run dev`.
+ */
+
+import { existsSync } from 'fs'
+import { homedir } from 'os'
+import { join, dirname } from 'path'
+import { fileURLToPath, pathToFileURL } from 'url'
+
+process.env.CLAUDE_CONFIG_DIR = join(homedir(), '.opentony')
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const workspaceRoot = join(__dirname, '..')
+const distPath = join(__dirname, '..', 'dist', 'cli.js')
+
+// Ensure OpenTony is scoped to this project folder even when launched
+// from desktop shortcuts or app menus with an unrelated cwd.
+process.chdir(workspaceRoot)
+
+// If user asks for full onboarding reset, perform a safe, forceful wipe and exit
+const args = process.argv.slice(2)
+let autoRestartAfterReset = false
+if (args.length > 0 && args[0] === 'reset-onboarding') {
+  const force = args.includes('--force') || args.includes('-f')
+  if (!force) {
+    console.log('Reset onboarding: this will delete all onboarding data (local and workspace). Use --force to confirm.')
+    process.exit(1)
+  }
+  autoRestartAfterReset = true
+  try {
+    const fs = await import('fs')
+    const path = await import('path')
+    const os = await import('os')
+    const home = os.homedir()
+    const opDir = path.join(home, '.opentony')
+    const repoDir = path.resolve(process.cwd(), '.opentony')
+    const targets = [opDir, repoDir]
+    let removed = false
+    for (const t of targets) {
+      try {
+        if (fs.existsSync(t)) {
+          fs.rmSync(t, { recursive: true, force: true })
+          console.log(`Deleted ${t}`)
+          removed = true
+        }
+      } catch (e) {
+        console.error(`Failed to delete ${t}: ${e?.toString()}`)
+      }
+    }
+    if (!removed) console.log('No onboarding data found to reset.')
+  } catch (e) {
+    let errMsg = ''
+    if (typeof e === 'object' && e !== null && 'message' in e) {
+      errMsg = String(e['message'])
+    } else {
+      errMsg = String(e)
+    }
+    console.error('Reset onboarding failed:', errMsg)
+  }
+  if (autoRestartAfterReset) {
+    // Restart the CLI by running the dist/cli.js to go through onboarding again
+    const { spawnSync } = await import('child_process')
+    const child = spawnSync(process.execPath, [distPath], { stdio: 'inherit' })
+    process.exit(child.status ?? 0)
+  } else {
+    process.exit(0)
+  }
+}
+
+// New: onboard-now - reset onboarding and immediately start fresh onboarding flow
+if (args.length > 0 && args[0] === 'onboard-now') {
+  const force = args.includes('--force') || args.includes('-f')
+  if (!force) {
+    console.log('Onboard now: this will reset onboarding and start fresh onboarding flow. Use --force to confirm.')
+    process.exit(1)
+  }
+  try {
+    const fs = await import('fs')
+    const path = await import('path')
+    const os = await import('os')
+    const home = os.homedir()
+    const opDir = path.join(home, '.opentony')
+    const repoDir = path.resolve(process.cwd(), '.opentony')
+    const targets = [opDir, repoDir]
+    for (const t of targets) {
+      try { if (fs.existsSync(t)) fs.rmSync(t, { recursive: true, force: true }) } catch {}
+    }
+    // Start a fresh CLI session by launching the built dist/cli.js
+    const { spawnSync } = await import('child_process')
+    const child = spawnSync(process.execPath, [distPath], { stdio: 'inherit' })
+    process.exit(child.status ?? 0)
+  } catch (e) {
+    let errMsg = ''
+    if (e && typeof e === 'object' && 'message' in e) {
+      const m = e['message']
+      errMsg = typeof m === 'string' ? m : String(e)
+    } else {
+      errMsg = String(e)
+    }
+    console.error('Onboard-now failed:', errMsg)
+    process.exit(1)
+  }
+}
+
+if (existsSync(distPath)) {
+  await import(pathToFileURL(distPath).href)
+} else {
+  console.error(`
+  opentony: dist/cli.js not found.
+
+  Build first:
+    bun run build
+
+  Or run directly with Bun:
+    bun run dev
+
+  See README.md for setup instructions.
+`)
+  process.exit(1)
+}

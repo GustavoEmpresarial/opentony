@@ -22,6 +22,7 @@ import { getEnabledSettingSources, getSettingSourceDisplayNameCapitalized } from
 import { getManagedFileSettingsPresence, getPolicySettingsOrigin, getSettingsForSource } from './settings/settings.js';
 import type { ThemeName } from './theme.js';
 import { redactSecretValueForDisplay } from './providerProfile.js';
+import { t, tf } from '../i18n/index.js';
 export type Property = {
   label?: string;
   value: React.ReactNode | Array<string>;
@@ -33,8 +34,8 @@ export function buildSandboxProperties(): Property[] {
   }
   const isSandboxed = SandboxManager.isSandboxingEnabled();
   return [{
-    label: 'Bash Sandbox',
-    value: isSandboxed ? 'Enabled' : 'Disabled'
+    label: t('statusLabels.bashSandbox'),
+    value: isSandboxed ? t('statusLabels.enabled') : t('statusLabels.disabled')
   }];
 }
 export function buildIDEProperties(mcpClients: MCPServerConnection[], ideInstallationStatus: IDEExtensionInstallationStatus | null = null, theme: ThemeName): Property[] {
@@ -44,7 +45,7 @@ export function buildIDEProperties(mcpClients: MCPServerConnection[], ideInstall
     const pluginOrExtension = isJetBrainsIde(ideInstallationStatus.ideType) ? 'plugin' : 'extension';
     if (ideInstallationStatus.error) {
       return [{
-        label: 'IDE',
+        label: t('statusLabels.ide'),
         value: <Text>
               {color('error', theme)(figures.cross)} Error installing {ideName}{' '}
               {pluginOrExtension}: {ideInstallationStatus.error}
@@ -56,19 +57,31 @@ export function buildIDEProperties(mcpClients: MCPServerConnection[], ideInstall
       if (ideClient && ideClient.type === 'connected') {
         if (ideInstallationStatus.installedVersion !== ideClient.serverInfo?.version) {
           return [{
-            label: 'IDE',
-            value: `Connected to ${ideName} ${pluginOrExtension} version ${ideInstallationStatus.installedVersion} (server version: ${ideClient.serverInfo?.version})`
+            label: t('statusLabels.ide'),
+            value: tf('statusLabels.connectedToServer', {
+              name: ideName,
+              type: pluginOrExtension,
+              version: ideInstallationStatus.installedVersion,
+              serverVersion: ideClient.serverInfo?.version ?? ''
+            })
           }];
         } else {
           return [{
-            label: 'IDE',
-            value: `Connected to ${ideName} ${pluginOrExtension} version ${ideInstallationStatus.installedVersion}`
+            label: t('statusLabels.ide'),
+            value: tf('statusLabels.connectedTo', {
+              name: ideName,
+              type: pluginOrExtension,
+              version: ideInstallationStatus.installedVersion
+            })
           }];
         }
       } else {
         return [{
-          label: 'IDE',
-          value: `Installed ${ideName} ${pluginOrExtension}`
+          label: t('statusLabels.ide'),
+          value: tf('statusLabels.installed', {
+            name: ideName,
+            type: pluginOrExtension
+          })
         }];
       }
     }
@@ -76,13 +89,13 @@ export function buildIDEProperties(mcpClients: MCPServerConnection[], ideInstall
     const ideName = getIdeClientName(ideClient) ?? 'IDE';
     if (ideClient.type === 'connected') {
       return [{
-        label: 'IDE',
-        value: `Connected to ${ideName} extension`
+        label: t('statusLabels.ide'),
+        value: tf('statusLabels.connectedToGeneric', { name: ideName })
       }];
     } else {
       return [{
-        label: 'IDE',
-        value: `${color('error', theme)(figures.cross)} Not connected to ${ideName}`
+        label: t('statusLabels.ide'),
+        value: <Text>{color('error', theme)(figures.cross)} {tf('statusLabels.notConnectedTo', { name: ideName })}</Text>
       }];
     }
   }
@@ -106,12 +119,12 @@ export function buildMcpProperties(clients: MCPServerConnection[] = [], theme: T
     if (s.type === 'connected') byState.connected++;else if (s.type === 'pending') byState.pending++;else if (s.type === 'needs-auth') byState.needsAuth++;else byState.failed++;
   }
   const parts: string[] = [];
-  if (byState.connected) parts.push(color('success', theme)(`${byState.connected} connected`));
-  if (byState.needsAuth) parts.push(color('warning', theme)(`${byState.needsAuth} need auth`));
-  if (byState.pending) parts.push(color('inactive', theme)(`${byState.pending} pending`));
-  if (byState.failed) parts.push(color('error', theme)(`${byState.failed} failed`));
+  if (byState.connected) parts.push(color('success', theme)(tf('commands.mcp.connected', { count: String(byState.connected) })));
+  if (byState.needsAuth) parts.push(color('warning', theme)(tf('commands.mcp.needsAuth', { count: String(byState.needsAuth) })));
+  if (byState.pending) parts.push(color('inactive', theme)(tf('commands.mcp.pending', { count: String(byState.pending) })));
+  if (byState.failed) parts.push(color('error', theme)(tf('commands.mcp.failed', { count: String(byState.failed) })));
   return [{
-    label: 'MCP servers',
+    label: t('statusLabels.mcpServers'),
     value: `${parts.join(', ')} ${color('inactive', theme)('· /mcp')}`
   }];
 }
@@ -121,7 +134,11 @@ export async function buildMemoryDiagnostics(): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
   largeFiles.forEach(file => {
     const displayPath = getDisplayPath(file.path);
-    diagnostics.push(`Large ${displayPath} will impact performance (${formatNumber(file.content.length)} chars > ${formatNumber(MAX_MEMORY_CHARACTER_COUNT)})`);
+    diagnostics.push(tf('statusLabels.largeFileWarning', {
+      path: displayPath,
+      size: formatNumber(file.content.length),
+      max: formatNumber(MAX_MEMORY_CHARACTER_COUNT)
+    }));
   });
   return diagnostics;
 }
@@ -144,11 +161,11 @@ export function buildSettingSourcesProperties(): Property[] {
       }
       switch (origin) {
         case 'remote':
-          return 'Enterprise managed settings (remote)';
+          return t('statusLabels.enterpriseManagedRemote');
         case 'plist':
-          return 'Enterprise managed settings (plist)';
+          return t('statusLabels.enterpriseManagedPlist');
         case 'hklm':
-          return 'Enterprise managed settings (HKLM)';
+          return t('statusLabels.enterpriseManagedHklm');
         case 'file':
           {
             const {
@@ -156,21 +173,21 @@ export function buildSettingSourcesProperties(): Property[] {
               hasDropIns
             } = getManagedFileSettingsPresence();
             if (hasBase && hasDropIns) {
-              return 'Enterprise managed settings (file + drop-ins)';
+              return t('statusLabels.enterpriseManagedFileDropins');
             }
             if (hasDropIns) {
-              return 'Enterprise managed settings (drop-ins)';
+              return t('statusLabels.enterpriseManagedDropins');
             }
-            return 'Enterprise managed settings (file)';
+            return t('statusLabels.enterpriseManagedFile');
           }
         case 'hkcu':
-          return 'Enterprise managed settings (HKCU)';
+          return t('statusLabels.enterpriseManagedHkcu');
       }
     }
     return getSettingSourceDisplayNameCapitalized(source);
   }).filter((name): name is string => name !== null);
   return [{
-    label: 'Setting sources',
+    label: t('statusLabels.settingSources'),
     value: sourceNames
   }];
 }
@@ -187,7 +204,7 @@ export async function buildInstallationHealthDiagnostics(): Promise<Diagnostic[]
   if (validationErrors.length > 0) {
     const invalidFiles = Array.from(new Set(validationErrors.map(error => error.file)));
     const fileList = invalidFiles.join(', ');
-    items.push(`Found invalid settings files: ${fileList}. They will be ignored.`);
+    items.push(tf('statusLabels.invalidSettingsFiles', { files: fileList }));
   }
 
   // Add warnings from doctor diagnostic (includes leftover installations, config mismatches, etc.)
@@ -195,7 +212,7 @@ export async function buildInstallationHealthDiagnostics(): Promise<Diagnostic[]
     items.push(warning.issue);
   });
   if (diagnostic.hasUpdatePermissions === false) {
-    items.push('No write permissions for auto-updates (requires sudo)');
+    items.push(t('statusLabels.noWritePermissions'));
   }
   return items;
 }
@@ -207,19 +224,19 @@ export function buildAccountProperties(): Property[] {
   const properties: Property[] = [];
   if (accountInfo.subscription) {
     properties.push({
-      label: 'Login method',
+      label: t('statusLabels.loginMethod'),
       value: `${accountInfo.subscription} Account`
     });
   }
   if (accountInfo.tokenSource) {
     properties.push({
-      label: 'Auth token',
+      label: t('statusLabels.authToken'),
       value: accountInfo.tokenSource
     });
   }
   if (accountInfo.apiKeySource) {
     properties.push({
-      label: 'API key',
+      label: t('statusLabels.apiKey'),
       value: accountInfo.apiKeySource
     });
   }
@@ -227,13 +244,13 @@ export function buildAccountProperties(): Property[] {
   // Hide sensitive account info in demo mode
   if (accountInfo.organization && !process.env.IS_DEMO) {
     properties.push({
-      label: 'Organization',
+      label: t('statusLabels.organization'),
       value: accountInfo.organization
     });
   }
   if (accountInfo.email && !process.env.IS_DEMO) {
     properties.push({
-      label: 'Email',
+      label: t('statusLabels.email'),
       value: accountInfo.email
     });
   }
@@ -251,10 +268,10 @@ export function buildAPIProviderProperties(): Property[] {
       codex: 'Codex',
       gemini: 'Google Gemini',
       github: 'GitHub Models',
-      mistral: 'Mistral',
+      Mistral: 'Mistral',
     }[apiProvider];
     properties.push({
-      label: 'API provider',
+      label: t('statusLabels.apiProvider'),
       value: providerLabel
     });
   }
@@ -262,7 +279,7 @@ export function buildAPIProviderProperties(): Property[] {
     const anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL;
     if (anthropicBaseUrl) {
       properties.push({
-        label: 'Anthropic base URL',
+        label: t('statusLabels.anthropicBaseUrl'),
         value: anthropicBaseUrl
       });
     }
@@ -270,36 +287,36 @@ export function buildAPIProviderProperties(): Property[] {
     const bedrockBaseUrl = process.env.BEDROCK_BASE_URL;
     if (bedrockBaseUrl) {
       properties.push({
-        label: 'Bedrock base URL',
+        label: t('statusLabels.bedrockBaseUrl'),
         value: bedrockBaseUrl
       });
     }
     properties.push({
-      label: 'AWS region',
+      label: t('statusLabels.awsRegion'),
       value: getAWSRegion()
     });
     if (isEnvTruthy(process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH)) {
       properties.push({
-        value: 'AWS auth skipped'
+        value: t('statusLabels.awsAuthSkipped')
       });
     }
   } else if (apiProvider === 'vertex') {
     const vertexBaseUrl = process.env.VERTEX_BASE_URL;
     if (vertexBaseUrl) {
       properties.push({
-        label: 'Vertex base URL',
+        label: t('statusLabels.vertexBaseUrl'),
         value: vertexBaseUrl
       });
     }
     const gcpProject = process.env.ANTHROPIC_VERTEX_PROJECT_ID;
     if (gcpProject) {
       properties.push({
-        label: 'GCP project',
+        label: t('statusLabels.gcpProject'),
         value: gcpProject
       });
     }
     properties.push({
-      label: 'Default region',
+      label: t('statusLabels.defaultRegion'),
       value: getDefaultVertexRegion()
     });
     if (isEnvTruthy(process.env.CLAUDE_CODE_SKIP_VERTEX_AUTH)) {
@@ -311,27 +328,27 @@ export function buildAPIProviderProperties(): Property[] {
     const foundryBaseUrl = process.env.ANTHROPIC_FOUNDRY_BASE_URL;
     if (foundryBaseUrl) {
       properties.push({
-        label: 'Microsoft Foundry base URL',
+        label: t('statusLabels.foundryBaseUrl'),
         value: foundryBaseUrl
       });
     }
     const foundryResource = process.env.ANTHROPIC_FOUNDRY_RESOURCE;
     if (foundryResource) {
       properties.push({
-        label: 'Microsoft Foundry resource',
+        label: t('statusLabels.foundryResource'),
         value: foundryResource
       });
     }
     if (isEnvTruthy(process.env.CLAUDE_CODE_SKIP_FOUNDRY_AUTH)) {
       properties.push({
-        value: 'Microsoft Foundry auth skipped'
+        value: t('statusLabels.foundryAuthSkipped')
       });
     }
   } else if (apiProvider === 'openai') {
     const openaiBaseUrl = process.env.OPENAI_BASE_URL;
     if (openaiBaseUrl) {
       properties.push({
-        label: 'OpenAI base URL',
+        label: t('statusLabels.openaiBaseUrl'),
         value: redactSecretValueForDisplay(openaiBaseUrl, process.env) ?? openaiBaseUrl
       });
     }
@@ -415,27 +432,27 @@ export function buildAPIProviderProperties(): Property[] {
   const proxyUrl = getProxyUrl();
   if (proxyUrl) {
     properties.push({
-      label: 'Proxy',
+      label: t('statusLabels.proxy'),
       value: proxyUrl
     });
   }
   const mtlsConfig = getMTLSConfig();
   if (process.env.NODE_EXTRA_CA_CERTS) {
     properties.push({
-      label: 'Additional CA cert(s)',
+      label: t('statusLabels.additionalCaCert'),
       value: process.env.NODE_EXTRA_CA_CERTS
     });
   }
   if (mtlsConfig) {
     if (mtlsConfig.cert && process.env.CLAUDE_CODE_CLIENT_CERT) {
       properties.push({
-        label: 'mTLS client cert',
+        label: t('statusLabels.mtlsClientCert'),
         value: process.env.CLAUDE_CODE_CLIENT_CERT
       });
     }
     if (mtlsConfig.key && process.env.CLAUDE_CODE_CLIENT_KEY) {
       properties.push({
-        label: 'mTLS client key',
+        label: t('statusLabels.mtlsClientKey'),
         value: process.env.CLAUDE_CODE_CLIENT_KEY
       });
     }

@@ -25,7 +25,7 @@ export type SuggestionType =
   | 'slack-channel'
   | 'none'
 
-export const OVERLAY_MAX_ITEMS = 5
+export const OVERLAY_MAX_ITEMS = 12
 
 const SELECTED_PREFIX = `${figures.pointer} `
 const UNSELECTED_PREFIX = '  '
@@ -172,7 +172,10 @@ export function PromptInputFooterSuggestions({
   overlay,
 }: Props): ReactNode {
   const { rows } = useTerminalSize()
-  const maxVisibleItems = overlay ? OVERLAY_MAX_ITEMS : Math.min(6, Math.max(1, rows - 3))
+  // Show many more rows for `/` autocomplete (was capped at 6 — hid most commands).
+  const maxVisibleItems = overlay
+    ? OVERLAY_MAX_ITEMS
+    : Math.min(32, Math.max(8, rows - 8))
 
   if (suggestions.length === 0) {
     return null

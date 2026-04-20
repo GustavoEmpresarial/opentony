@@ -5,7 +5,7 @@ import { getPlatform } from '../utils/platform.js'
 import type { KeybindingBlock } from './types.js'
 
 /**
- * Default keybindings that match current Claude Code behavior.
+ * Default keybindings that match current OpenTony behavior.
  * These are loaded first, then user keybindings.json overrides them.
  */
 
@@ -117,10 +117,11 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       j: 'select:next',
       'ctrl+p': 'select:previous',
       'ctrl+n': 'select:next',
-      // Toggle/activate the selected setting (space only — enter saves & closes)
+      // Toggle/activate the selected setting
       space: 'select:accept',
+      enter: 'select:accept',
       // Save and close the config panel
-      enter: 'settings:close',
+      'ctrl+s': 'settings:close',
       // Enter search mode
       '/': 'settings:search',
       // Retry loading usage data (only active on error)

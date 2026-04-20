@@ -47,7 +47,7 @@ const OPENAI_CONTEXT_WINDOWS: Record<string, number> = {
   // Grok
   'github:copilot:grok-code-fast-1':         256_000,
 
-  // LiteLLM format — when OpenClaude talks to a LiteLLM proxy, Copilot models
+  // LiteLLM format — when OpenTony talks to a LiteLLM proxy, Copilot models
   // keep their "<provider>/<model>" naming convention (standard LiteLLM routing)
   // instead of the "github:copilot:<model>" namespaced form used by /onboard-github.
   // Entries below cover the aliases currently exposed by LiteLLM's github_copilot
@@ -142,6 +142,8 @@ const OPENAI_CONTEXT_WINDOWS: Record<string, number> = {
   'ibm/granite-3.3-8b-instruct': 8_192,
   'ibm/granite-8b-code-instruct': 8_192,
   // GLM models via NVIDIA NIM
+  'glm-5': 200_000,
+  'glm5': 200_000,
   'z-ai/glm5': 200_000,
   'z-ai/glm4.7': 128_000,
   // Kimi models via NVIDIA NIM
@@ -351,11 +353,17 @@ const OPENAI_MAX_OUTPUT_TOKENS: Record<string, number> = {
   'microsoft/phi-4-mini-instruct': 4_096,
   'microsoft/phi-3.5-mini-instruct': 4_096,
   'ibm/granite-3.3-8b-instruct': 4_096,
+  'glm-5': 32_768,
+  'glm5': 32_768,
   'z-ai/glm5': 32_768,
   'moonshotai/kimi-k2.5': 32_768,
   'databricks/dbrx-instruct': 32_768,
   'ai21labs/jamba-1.5-large-instruct': 32_768,
   '01-ai/yi-large': 8_192,
+
+  // Ollama Cloud — approximate context (see https://docs.ollama.com/cloud)
+  'gpt-oss:120b': 131_072,
+  'gpt-oss:120b-cloud': 131_072,
 }
 
 function lookupByModel<T>(table: Record<string, T>, model: string): T | undefined {

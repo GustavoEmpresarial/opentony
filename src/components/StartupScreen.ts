@@ -1,14 +1,17 @@
 /**
- * OpenClaude startup screen — filled-block text logo with sunset gradient.
- * Called once at CLI startup before the Ink UI renders.
- *
- * Addresses: https://github.com/Gitlawb/openclaude/issues/55
+ * OpenTony startup screen — block text logo (ANSI Shadow) with a white / grey
+ * eDEX-style palette. Called once at CLI startup before the Ink UI renders.
  */
 
+import * as os from 'node:os'
+
 import { isLocalProviderUrl, resolveProviderRequest } from '../services/api/providerConfig.js'
+import { isEnvTruthy } from '../utils/envUtils.js'
 import { getLocalOpenAICompatibleProviderLabel } from '../utils/providerDiscovery.js'
+import { getActiveProviderProfile } from '../utils/providerProfiles.js'
 import { getSettings_DEPRECATED } from '../utils/settings/settings.js'
 import { parseUserSpecifiedModel } from '../utils/model/model.js'
+import { t } from '../i18n/index.js'
 
 declare const MACRO: { VERSION: string; DISPLAY_VERSION?: string }
 
@@ -45,49 +48,104 @@ function paintLine(text: string, stops: RGB[], lineT: number): string {
   return out + RESET
 }
 
-// ─── Colors ───────────────────────────────────────────────────────────────────
+// ─── Colors (white / grey, eDEX-like) ─────────────────────────────────────────
 
-const SUNSET_GRAD: RGB[] = [
-  [255, 180, 100],
-  [240, 140, 80],
-  [217, 119, 87],
-  [193, 95, 60],
-  [160, 75, 55],
-  [130, 60, 50],
+/** Logo: bright white → steel grey (vertical) */
+const LOGO_GRAD: RGB[] = [
+  [255, 255, 255],
+  [245, 247, 252],
+  [218, 222, 232],
+  [188, 194, 208],
+  [155, 162, 178],
+  [118, 126, 142],
 ]
 
-const ACCENT: RGB = [240, 148, 100]
-const CREAM: RGB = [220, 195, 170]
-const DIMCOL: RGB = [120, 100, 82]
-const BORDER: RGB = [100, 80, 65]
+const ACCENT: RGB = [255, 255, 255]
+const ACCENT_SOFT: RGB = [210, 216, 228]
+const CREAM: RGB = [248, 250, 252]
+const DIMCOL: RGB = [148, 156, 172]
+const BORDER: RGB = [82, 88, 102]
 
-// ─── Filled Block Text Logo ───────────────────────────────────────────────────
+const LOGO_WIDTH = 62
 
-const LOGO_OPEN = [
-  `  \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557 \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557 \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557 \u2588\u2588\u2557  \u2588\u2588\u2557`,
-  `  \u2588\u2588\u2554\u2550\u2550\u2550\u2588\u2588\u2551 \u2588\u2588\u2554\u2550\u2550\u2550\u2588\u2588\u2551 \u2588\u2588\u2554\u2550\u2550\u2550\u2550\u2550\u255d \u2588\u2588\u2588\u2557 \u2588\u2588\u2551`,
-  `  \u2588\u2588\u2551   \u2588\u2588\u2551 \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2551 \u2588\u2588\u2588\u2588\u2588\u2588\u2557   \u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2551`,
-  `  \u2588\u2588\u2551   \u2588\u2588\u2551 \u2588\u2588\u2554\u2550\u2550\u2550\u2550\u2550\u255d \u2588\u2588\u2554\u2550\u2550\u2550\u255d   \u2588\u2588\u2554\u2588\u2588\u2588\u2588\u2551`,
-  `  \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2551 \u2588\u2588\u2551       \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557 \u2588\u2588\u2551 \u255a\u2588\u2588\u2588\u2551`,
-  `  \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d \u255a\u2550\u255d       \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d \u255a\u2550\u255d  \u255a\u2550\u2550\u255d`,
+// ─── Filled block text: “Open” + “Tony” (ANSI Shadow–style) ───────────────────
+
+const LOGO_OPEN_LINES = [
+  ` ██████╗ ██████╗ ███████╗███╗   ██╗`,
+  `██╔═══██╗██╔══██╗██╔════╝████╗  ██║`,
+  `██║   ██║██████╔╝█████╗  ██╔██╗ ██║`,
+  `██║   ██║██╔═══╝ ██╔══╝  ██║╚██╗██║`,
+  `╚██████╔╝██║     ███████╗██║ ╚████║`,
+  ` ╚═════╝ ╚═╝     ╚══════╝╚═╝  ╚═══╝`,
 ]
 
-const LOGO_CLAUDE = [
-  `  \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557 \u2588\u2588\u2557      \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557 \u2588\u2588\u2557   \u2588\u2588\u2557 \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557 \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557`,
-  `  \u2588\u2588\u2554\u2550\u2550\u2550\u2550\u2550\u255d \u2588\u2588\u2551      \u2588\u2588\u2554\u2550\u2550\u2550\u2588\u2588\u2551 \u2588\u2588\u2551   \u2588\u2588\u2551 \u2588\u2588\u2554\u2550\u2550\u2550\u2588\u2588\u2551 \u2588\u2588\u2554\u2550\u2550\u2550\u2550\u2550\u255d`,
-  `  \u2588\u2588\u2551       \u2588\u2588\u2551      \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2551 \u2588\u2588\u2551   \u2588\u2588\u2551 \u2588\u2588\u2551   \u2588\u2588\u2551 \u2588\u2588\u2588\u2588\u2588\u2588\u2557  `,
-  `  \u2588\u2588\u2551       \u2588\u2588\u2551      \u2588\u2588\u2554\u2550\u2550\u2550\u2588\u2588\u2551 \u2588\u2588\u2551   \u2588\u2588\u2551 \u2588\u2588\u2551   \u2588\u2588\u2551 \u2588\u2588\u2554\u2550\u2550\u2550\u255d  `,
-  `  \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557 \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557\u2588\u2588\u2551   \u2588\u2588\u2551 \u255a\u2588\u2588\u2588\u2588\u2588\u2588\u2554\u255d \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2551 \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2557`,
-  `  \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d\u255a\u2550\u255d   \u255a\u2550\u255d  \u255a\u2550\u2550\u2550\u2550\u2550\u255d  \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d`,
+const LOGO_TONY_LINES = [
+  `████████╗ ██████╗ ███╗   ██╗██╗   ██╗`,
+  `╚══██╔══╝██╔═══██╗████╗  ██║╚██╗ ██╔╝`,
+  `   ██║   ██║   ██║██╔██╗ ██║ ╚████╔╝ `,
+  `   ██║   ██║   ██║██║╚██╗██║  ╚██╔╝  `,
+  `   ██║   ╚██████╔╝██║ ╚████║   ██║   `,
+  `   ╚═╝    ╚═════╝ ╚═╝  ╚═══╝   ╚═╝   `,
 ]
+
+function centerLogoLine(line: string): string {
+  const pad = Math.max(0, Math.floor((LOGO_WIDTH - line.length) / 2))
+  return `${' '.repeat(pad)}${line}`
+}
+
+const LOGO_OPEN_TONY: string[] = [
+  ...LOGO_OPEN_LINES.map(centerLogoLine),
+  '',
+  ...LOGO_TONY_LINES.map(centerLogoLine),
+]
+
+const VAL_TRUNC = 44
+
+function truncVal(s: string, max = VAL_TRUNC): string {
+  if (s.length <= max) return s
+  return s.slice(0, max - 3) + '...'
+}
+
+/** Host stats for the startup panel (same spirit as eDEX-UI sysinfo). */
+function getSystemRows(): Array<{ k: string; v: string }> {
+  const total = os.totalmem()
+  const free = os.freemem()
+  const used = total - free
+  const usedGi = used / 1024 ** 3
+  const totalGi = total / 1024 ** 3
+  const pct = total > 0 ? Math.round((used / total) * 100) : 0
+  const [a, b, c] = os.loadavg()
+  const plat = os.platform()
+  const loadStr =
+    plat === 'win32' && a === 0 && b === 0 && c === 0
+      ? 'n/a'
+      : `${a.toFixed(2)} ${b.toFixed(2)} ${c.toFixed(2)}`
+  const nCpu = os.cpus()?.length ?? 0
+  return [
+    { k: t('startup.host'), v: truncVal(os.hostname()) },
+    { k: t('startup.hostSystem'), v: truncVal(`${os.type()} ${os.release()} · ${os.arch()}`) },
+    { k: t('startup.cpu'), v: `${nCpu} ${t('startup.logicalSuffix')}` },
+    { k: t('startup.memory'), v: `${usedGi.toFixed(1)} / ${totalGi.toFixed(1)} GiB (${pct}%)` },
+    { k: t('startup.load'), v: truncVal(loadStr) },
+  ]
+}
 
 // ─── Provider detection ───────────────────────────────────────────────────────
 
 function detectProvider(): { name: string; model: string; baseUrl: string; isLocal: boolean } {
-  const useGemini = process.env.CLAUDE_CODE_USE_GEMINI === '1' || process.env.CLAUDE_CODE_USE_GEMINI === 'true'
-  const useGithub = process.env.CLAUDE_CODE_USE_GITHUB === '1' || process.env.CLAUDE_CODE_USE_GITHUB === 'true'
-  const useOpenAI = process.env.CLAUDE_CODE_USE_OPENAI === '1' || process.env.CLAUDE_CODE_USE_OPENAI === 'true'
-  const useMistral = process.env.CLAUDE_CODE_USE_MISTRAL === '1' || process.env.CLAUDE_CODE_USE_MISTRAL === 'true'
+  // Must match runtime flags from provider profiles (CLAUDE_CODE_USE_*), not OPENTONY_* only.
+  const useGemini =
+    isEnvTruthy(process.env.CLAUDE_CODE_USE_GEMINI) ||
+    isEnvTruthy(process.env.OPENTONY_USE_GEMINI)
+  const useGithub =
+    isEnvTruthy(process.env.CLAUDE_CODE_USE_GITHUB) ||
+    isEnvTruthy(process.env.OPENTONY_USE_GITHUB)
+  const useOpenAI =
+    isEnvTruthy(process.env.CLAUDE_CODE_USE_OPENAI) ||
+    isEnvTruthy(process.env.OPENTONY_USE_OPENAI)
+  const useMistral =
+    isEnvTruthy(process.env.CLAUDE_CODE_USE_MISTRAL) ||
+    isEnvTruthy(process.env.OPENTONY_USE_MISTRAL)
 
   if (useGemini) {
     const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash'
@@ -125,6 +183,8 @@ function detectProvider(): { name: string; model: string; baseUrl: string; isLoc
       name = 'Codex'
     else if (/deepseek/i.test(baseUrl) || /deepseek/i.test(rawModel))
       name = 'DeepSeek'
+    else if (/ollama\.com/i.test(baseUrl))
+      name = 'Ollama Cloud'
     else if (/openrouter/i.test(baseUrl))
       name = 'OpenRouter'
     else if (/together/i.test(baseUrl))
@@ -170,56 +230,93 @@ export function printStartupScreen(): void {
   if (process.env.CI || !process.stdout.isTTY) return
 
   const p = detectProvider()
-  const W = 62
+  const W = LOGO_WIDTH
   const out: string[] = []
 
   out.push('')
 
-  // Gradient logo
-  const allLogo = [...LOGO_OPEN, '', ...LOGO_CLAUDE]
+  // Gradient logo (reds only, top → bottom)
+  const allLogo = LOGO_OPEN_TONY
   const total = allLogo.length
   for (let i = 0; i < total; i++) {
-    const t = total > 1 ? i / (total - 1) : 0
+    const lineT = total > 1 ? i / (total - 1) : 0
     if (allLogo[i] === '') {
       out.push('')
     } else {
-      out.push(paintLine(allLogo[i], SUNSET_GRAD, t))
+      out.push(paintLine(allLogo[i], LOGO_GRAD, lineT))
     }
   }
 
   out.push('')
 
   // Tagline
-  out.push(`  ${rgb(...ACCENT)}\u2726${RESET} ${rgb(...CREAM)}Any model. Every tool. Zero limits.${RESET} ${rgb(...ACCENT)}\u2726${RESET}`)
+  out.push(
+    `  ${rgb(...ACCENT)}\u2726${RESET} ${rgb(...CREAM)}${t('startup.tagline')}${RESET} ${rgb(...ACCENT_SOFT)}\u2726${RESET}`,
+  )
   out.push('')
 
-  // Provider info box
-  out.push(`${rgb(...BORDER)}\u2554${'\u2550'.repeat(W - 2)}\u2557${RESET}`)
+  const activeProfile = getActiveProviderProfile()
+  const horiz = (left: string, fill: string, right: string) =>
+    `${rgb(...BORDER)}${left}${fill.repeat(Math.max(0, W - 2))}${right}${RESET}`
+
+  // Provider info — light box (single width) + saved profile name when present
+  out.push(horiz('\u250c', '\u2500', '\u2510'))
+
+  const inner = W - 2
+  const sessionLabel = t('startup.session')
+  const lp = Math.max(0, Math.floor((inner - sessionLabel.length) / 2))
+  const rp = Math.max(0, inner - sessionLabel.length - lp)
+  const titleRow = `${' '.repeat(lp)}${DIM}${rgb(...DIMCOL)}${sessionLabel}${RESET}${' '.repeat(rp)}`
+  out.push(boxRow(titleRow, W, inner))
+
+  out.push(horiz('\u251c', '\u2500', '\u2524'))
 
   const lbl = (k: string, v: string, c: RGB = CREAM): [string, number] => {
     const padK = k.padEnd(9)
     return [` ${DIM}${rgb(...DIMCOL)}${padK}${RESET} ${rgb(...c)}${v}${RESET}`, ` ${padK} ${v}`.length]
   }
 
-  const provC: RGB = p.isLocal ? [130, 175, 130] : ACCENT
-  let [r, l] = lbl('Provider', p.name, provC)
+  const provC: RGB = p.isLocal ? ACCENT_SOFT : ACCENT
+  let [r, l] = lbl(t('startup.provider'), p.name, provC)
   out.push(boxRow(r, W, l))
-  ;[r, l] = lbl('Model', p.model)
+  ;[r, l] = lbl(t('startup.model'), p.model, CREAM)
   out.push(boxRow(r, W, l))
-  const ep = p.baseUrl.length > 38 ? p.baseUrl.slice(0, 35) + '...' : p.baseUrl
-  ;[r, l] = lbl('Endpoint', ep)
+  const ep = truncVal(p.baseUrl)
+  ;[r, l] = lbl(t('startup.endpoint'), ep, CREAM)
   out.push(boxRow(r, W, l))
 
-  out.push(`${rgb(...BORDER)}\u2560${'\u2550'.repeat(W - 2)}\u2563${RESET}`)
+  if (activeProfile?.name) {
+    ;[r, l] = lbl(t('startup.profile'), truncVal(activeProfile.name), ACCENT_SOFT)
+    out.push(boxRow(r, W, l))
+  }
 
-  const sC: RGB = p.isLocal ? [130, 175, 130] : ACCENT
-  const sL = p.isLocal ? 'local' : 'cloud'
-  const sRow = ` ${rgb(...sC)}\u25cf${RESET} ${DIM}${rgb(...DIMCOL)}${sL}${RESET}    ${DIM}${rgb(...DIMCOL)}Ready \u2014 type ${RESET}${rgb(...ACCENT)}/help${RESET}${DIM}${rgb(...DIMCOL)} to begin${RESET}`
-  const sLen = ` \u25cf ${sL}    Ready \u2014 type /help to begin`.length
+  out.push(horiz('\u251c', '\u2500', '\u2524'))
+
+  const sysLabel = t('startup.system')
+  const slp = Math.max(0, Math.floor((inner - sysLabel.length) / 2))
+  const srp = Math.max(0, inner - sysLabel.length - slp)
+  const sysTitleRow = `${' '.repeat(slp)}${DIM}${rgb(...DIMCOL)}${sysLabel}${RESET}${' '.repeat(srp)}`
+  out.push(boxRow(sysTitleRow, W, inner))
+
+  out.push(horiz('\u251c', '\u2500', '\u2524'))
+  for (const row of getSystemRows()) {
+    ;[r, l] = lbl(row.k, row.v, CREAM)
+    out.push(boxRow(r, W, l))
+  }
+
+  out.push(horiz('\u251c', '\u2500', '\u2524'))
+
+  const sC: RGB = p.isLocal ? ACCENT_SOFT : ACCENT
+  const sL = p.isLocal ? t('startup.local') : t('startup.cloud')
+  const statusPlain = t('startup.statusLine')
+  const sRow = ` ${rgb(...sC)}\u25cf${RESET} ${DIM}${rgb(...DIMCOL)}${sL}${RESET}    ${DIM}${rgb(...DIMCOL)}${statusPlain}${RESET}`
+  const sLen = ` \u25cf ${sL}    ${statusPlain}`.length
   out.push(boxRow(sRow, W, sLen))
 
-  out.push(`${rgb(...BORDER)}\u255a${'\u2550'.repeat(W - 2)}\u255d${RESET}`)
-  out.push(`  ${DIM}${rgb(...DIMCOL)}openclaude ${RESET}${rgb(...ACCENT)}v${MACRO.DISPLAY_VERSION ?? MACRO.VERSION}${RESET}`)
+  out.push(horiz('\u2514', '\u2500', '\u2518'))
+  out.push(
+    `  ${DIM}${rgb(...DIMCOL)}${t('startup.footerName')}${RESET}  ${rgb(...ACCENT)}v${MACRO.DISPLAY_VERSION ?? MACRO.VERSION}${RESET}`,
+  )
   out.push('')
 
   process.stdout.write(out.join('\n') + '\n')

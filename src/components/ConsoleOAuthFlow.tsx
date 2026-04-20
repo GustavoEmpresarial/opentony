@@ -5,6 +5,7 @@ import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { setClipboard } from '../ink/termio/osc.js';
 import { useTerminalNotification } from '../ink/useTerminalNotification.js';
 import { Box, Link, Text } from '../ink.js';
+import { t, tf } from '../i18n/index.js';
 import { useKeybinding } from '../keybindings/useKeybinding.js';
 import { getSSLErrorHint } from '../services/api/errorUtils.js';
 import { sendNotification } from '../services/notifier.js';
@@ -61,7 +62,6 @@ type OAuthStatus = {
   message: string;
   toRetry?: OAuthStatus;
 };
-const PASTE_HERE_MSG = 'Paste code here if prompted > ';
 export function ConsoleOAuthFlow({
   onDone,
   startingMessage,
@@ -72,7 +72,7 @@ export function ConsoleOAuthFlow({
   const settings = getSettings_DEPRECATED() || {};
   const forceLoginMethod = forceLoginMethodProp ?? settings.forceLoginMethod;
   const orgUUID = settings.forceLoginOrgUUID;
-  const forcedMethodMessage = forceLoginMethod === 'claudeai' ? 'Login method pre-selected: Subscription Plan (Claude Pro/Max)' : forceLoginMethod === 'console' ? 'Login method pre-selected: API Usage Billing (Anthropic Console)' : null;
+  const forcedMethodMessage = forceLoginMethod === 'claudeai' ? t('oauthFlow.forcedClaudeAi') : forceLoginMethod === 'console' ? t('oauthFlow.forcedConsole') : null;
   const terminal = useTerminalNotification();
   const [oauthStatus, setOAuthStatus] = useState<OAuthStatus>(() => {
     if (initialStatus) {
@@ -104,7 +104,8 @@ export function ConsoleOAuthFlow({
   // copy the code from the browser and paste it in the terminal
   const [showPastePrompt, setShowPastePrompt] = useState(false);
   const [urlCopied, setUrlCopied] = useState(false);
-  const textInputColumns = useTerminalSize().columns - PASTE_HERE_MSG.length - 1;
+  const pasteHereMsg = t('oauthFlow.pasteCodePrompt');
+  const textInputColumns = useTerminalSize().columns - pasteHereMsg.length - 1;
 
   // Log forced login method on mount
   useEffect(() => {
@@ -180,7 +181,7 @@ export function ConsoleOAuthFlow({
       if (!authorizationCode || !state) {
         setOAuthStatus({
           state: 'error',
-          message: 'Invalid code. Please make sure the full code was copied',
+          message: t('oauthFlow.invalidCode'),
           toRetry: {
             state: 'waiting_for_login',
             url
@@ -232,7 +233,7 @@ export function ConsoleOAuthFlow({
         const sslHint_0 = getSSLErrorHint(err_1);
         setOAuthStatus({
           state: 'error',
-          message: sslHint_0 ?? (isTokenExchangeError ? 'Failed to exchange authorization code for access token. Please try again.' : err_1.message),
+          message: sslHint_0 ?? (isTokenExchangeError ? t('oauthFlow.exchangeFailed') : err_1.message),
           toRetry: mode === 'setup-token' ? {
             state: 'ready_to_start'
           } : {
@@ -262,7 +263,7 @@ export function ConsoleOAuthFlow({
           state: 'success'
         });
         void sendNotification({
-          message: 'Claude Code login successful',
+          message: t('oauthFlow.loginSuccessNotification'),
           notificationType: 'auth_success'
         }, terminal);
       }
@@ -318,7 +319,7 @@ export function ConsoleOAuthFlow({
       {oauthStatus.state === 'waiting_for_login' && showPastePrompt && <Box flexDirection="column" key="urlToCopy" gap={1} paddingBottom={1}>
           <Box paddingX={1}>
             <Text dimColor>
-              Browser didn&apos;t open? Use the url below to sign in{' '}
+              {t('oauthFlow.browserDidNotOpen')}{' '}
             </Text>
             {urlCopied ? <Text color="success">(Copied!)</Text> : <Text dimColor>
                 <KeyboardShortcutHint shortcut="c" action="copy" parens />
@@ -330,23 +331,21 @@ export function ConsoleOAuthFlow({
         </Box>}
       {mode === 'setup-token' && oauthStatus.state === 'success' && oauthStatus.token && <Box key="tokenOutput" flexDirection="column" gap={1} paddingTop={1}>
             <Text color="success">
-              ✓ Long-lived authentication token created successfully!
+              ✓ {t('oauthFlow.longLivedTokenCreated')}
             </Text>
             <Box flexDirection="column" gap={1}>
-              <Text>Your OAuth token (valid for 1 year):</Text>
+              <Text>{t('oauthFlow.yourToken')}</Text>
               <Text color="warning">{oauthStatus.token}</Text>
               <Text dimColor>
-                Store this token securely. You won&apos;t be able to see it
-                again.
+                {t('oauthFlow.storeTokenSecurely')}
               </Text>
               <Text dimColor>
-                Use this token by setting: export
-                CLAUDE_CODE_OAUTH_TOKEN=&lt;token&gt;
+                {t('oauthFlow.tokenUsage')}
               </Text>
             </Box>
           </Box>}
       <Box paddingLeft={1} flexDirection="column" gap={1}>
-        <OAuthStatusMessage oauthStatus={oauthStatus} mode={mode} startingMessage={startingMessage} forcedMethodMessage={forcedMethodMessage} showPastePrompt={showPastePrompt} pastedCode={pastedCode} setPastedCode={setPastedCode} cursorOffset={cursorOffset} setCursorOffset={setCursorOffset} textInputColumns={textInputColumns} handleSubmitCode={handleSubmitCode} setOAuthStatus={setOAuthStatus} setLoginWithClaudeAi={setLoginWithClaudeAi} />
+        <OAuthStatusMessage oauthStatus={oauthStatus} mode={mode} startingMessage={startingMessage} forcedMethodMessage={forcedMethodMessage} showPastePrompt={showPastePrompt} pastedCode={pastedCode} setPastedCode={setPastedCode} cursorOffset={cursorOffset} setCursorOffset={setCursorOffset} textInputColumns={textInputColumns} pasteHereMsg={pasteHereMsg} handleSubmitCode={handleSubmitCode} setOAuthStatus={setOAuthStatus} setLoginWithClaudeAi={setLoginWithClaudeAi} />
       </Box>
     </Box>;
 }
@@ -361,6 +360,7 @@ type OAuthStatusMessageProps = {
   cursorOffset: number;
   setCursorOffset: (offset: number) => void;
   textInputColumns: number;
+  pasteHereMsg: string;
   handleSubmitCode: (value: string, url: string) => void;
   setOAuthStatus: (status: OAuthStatus) => void;
   setLoginWithClaudeAi: (value: boolean) => void;
@@ -376,6 +376,7 @@ function OAuthStatusMessage({
   cursorOffset,
   setCursorOffset,
   textInputColumns,
+  pasteHereMsg,
   handleSubmitCode,
   setOAuthStatus,
   setLoginWithClaudeAi,
@@ -384,14 +385,14 @@ function OAuthStatusMessage({
     case 'idle': {
       const promptText =
         startingMessage ||
-        'Claude Code can be used with your Claude subscription or billed based on API usage through your Console account.'
+        t('oauthFlow.intro')
 
       const loginOptions = [
         {
           label: (
             <Text>
-              Claude account with subscription ·{' '}
-              <Text dimColor>Pro, Max, Team, or Enterprise</Text>
+              {t('oauthFlow.optionClaudeAi')} ·{' '}
+              <Text dimColor>{t('oauthFlow.optionClaudeAiDesc')}</Text>
               {'\n'}
             </Text>
           ),
@@ -400,8 +401,8 @@ function OAuthStatusMessage({
         {
           label: (
             <Text>
-              Anthropic Console account ·{' '}
-              <Text dimColor>API usage billing</Text>
+              {t('oauthFlow.optionConsole')} ·{' '}
+              <Text dimColor>{t('oauthFlow.optionConsoleDesc')}</Text>
               {'\n'}
             </Text>
           ),
@@ -410,8 +411,8 @@ function OAuthStatusMessage({
         {
           label: (
             <Text>
-              3rd-party platform ·{' '}
-              <Text dimColor>OpenAI, Gemini, Bedrock, Ollama, and more</Text>
+              {t('oauthFlow.optionPlatform')} ·{' '}
+              <Text dimColor>{t('oauthFlow.optionPlatformDesc')}</Text>
               {'\n'}
             </Text>
           ),
@@ -422,7 +423,7 @@ function OAuthStatusMessage({
       return (
         <Box flexDirection="column" gap={1} marginTop={1}>
           <Text bold>{promptText}</Text>
-          <Text>Select login method:</Text>
+          <Text>{t('oauthFlow.selectMethod')}</Text>
           <Box>
             <Select
               options={loginOptions}
@@ -471,7 +472,7 @@ function OAuthStatusMessage({
         <Box flexDirection="column" gap={1}>
           <Text color="success">{oauthStatus.message}</Text>
           <Text dimColor>
-            Press <Text bold>Enter</Text> to continue.
+            {t('common.pressEnterToContinue')}
           </Text>
         </Box>
       )
@@ -487,12 +488,12 @@ function OAuthStatusMessage({
           {!showPastePrompt ? (
             <Box>
               <Spinner />
-              <Text>Opening browser to sign in…</Text>
+              <Text>{t('oauthFlow.openingBrowser')}</Text>
             </Box>
           ) : null}
           {showPastePrompt ? (
             <Box>
-              <Text>{PASTE_HERE_MSG}</Text>
+              <Text>{pasteHereMsg}</Text>
               <TextInput
                 value={pastedCode}
                 onChange={setPastedCode}
@@ -512,7 +513,7 @@ function OAuthStatusMessage({
         <Box flexDirection="column" gap={1}>
           <Box>
             <Spinner />
-            <Text>Creating API key for Claude Code…</Text>
+              <Text>{t('oauthFlow.creatingApiKey')}</Text>
           </Box>
         </Box>
       )
@@ -520,7 +521,7 @@ function OAuthStatusMessage({
     case 'about_to_retry':
       return (
         <Box flexDirection="column" gap={1}>
-          <Text color="permission">Retrying…</Text>
+          <Text color="permission">{t('oauthFlow.retrying')}</Text>
         </Box>
       )
 
@@ -531,11 +532,11 @@ function OAuthStatusMessage({
             <>
               {getOauthAccountInfo()?.emailAddress ? (
                 <Text dimColor>
-                  Logged in as <Text>{getOauthAccountInfo()?.emailAddress}</Text>
+                  {t('oauthFlow.loggedInAs')} <Text>{getOauthAccountInfo()?.emailAddress}</Text>
                 </Text>
               ) : null}
               <Text color="success">
-                Login successful. Press <Text bold>Enter</Text> to continue…
+                {t('oauthFlow.loginSuccessful')}
               </Text>
             </>
           )}
@@ -545,11 +546,13 @@ function OAuthStatusMessage({
     case 'error':
       return (
         <Box flexDirection="column" gap={1}>
-          <Text color="error">OAuth error: {oauthStatus.message}</Text>
+          <Text color="error">{tf('oauthFlow.oauthError', {
+            message: oauthStatus.message
+          })}</Text>
           {oauthStatus.toRetry ? (
             <Box marginTop={1}>
               <Text color="permission">
-                Press <Text bold>Enter</Text> to retry.
+                {t('common.pressEnterToRetry')}
               </Text>
             </Box>
           ) : null}

@@ -1,0 +1,179 @@
+{
+  "name": "opentony-vscode",
+  "displayName": "OpenTony",
+  "description": "Practical VS Code companion for OpenTony with project-aware launch behavior and a real Control Center.",
+  "version": "0.2.0",
+  "publisher": "devnull-bootloader",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Themes",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:opentony.start",
+    "onCommand:opentony.startInWorkspaceRoot",
+    "onCommand:opentony.openDocs",
+    "onCommand:opentony.openSetupDocs",
+    "onCommand:opentony.openWorkspaceProfile",
+    "onCommand:opentony.openControlCenter",
+    "onCommand:opentony.newChat",
+    "onCommand:opentony.openChat",
+    "onCommand:opentony.resumeSession",
+    "onCommand:opentony.abortChat",
+    "onView:opentony.controlCenter",
+    "onView:opentony.chat"
+  ],
+  "main": "./src/extension.js",
+  "files": [
+    "README.md",
+    "media/**",
+    "src/extension.js",
+    "src/presentation.js",
+    "src/state.js",
+    "src/chat/**",
+    "themes/**"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "opentony.start",
+        "title": "OpenTony: Launch in Terminal",
+        "category": "OpenTony"
+      },
+      {
+        "command": "opentony.startInWorkspaceRoot",
+        "title": "OpenTony: Launch in Workspace Root",
+        "category": "OpenTony"
+      },
+      {
+        "command": "opentony.openDocs",
+        "title": "OpenTony: Open Repository",
+        "category": "OpenTony"
+      },
+      {
+        "command": "opentony.openSetupDocs",
+        "title": "OpenTony: Open Setup Guide",
+        "category": "OpenTony"
+      },
+      {
+        "command": "opentony.openWorkspaceProfile",
+        "title": "OpenTony: Open Workspace Profile",
+        "category": "OpenTony"
+      },
+      {
+        "command": "opentony.openControlCenter",
+        "title": "OpenTony: Open Control Center",
+        "category": "OpenTony"
+      },
+      {
+        "command": "opentony.newChat",
+        "title": "OpenTony: New Chat",
+        "category": "OpenTony"
+      },
+      {
+        "command": "opentony.openChat",
+        "title": "OpenTony: Open Chat Panel",
+        "category": "OpenTony"
+      },
+      {
+        "command": "opentony.resumeSession",
+        "title": "OpenTony: Resume Session",
+        "category": "OpenTony"
+      },
+      {
+        "command": "opentony.abortChat",
+        "title": "OpenTony: Abort Generation",
+        "category": "OpenTony"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "opentony",
+          "title": "OpenTony",
+          "icon": "media/opentony.svg"
+        }
+      ]
+    },
+    "views": {
+      "opentony": [
+        {
+          "id": "opentony.chat",
+          "name": "Chat",
+          "type": "webview"
+        },
+        {
+          "id": "opentony.controlCenter",
+          "name": "Control Center",
+          "type": "webview"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "opentony.openChat",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l"
+      }
+    ],
+    "configuration": {
+      "title": "OpenTony",
+      "properties": {
+        "opentony.launchCommand": {
+          "type": "string",
+          "default": "opentony",
+          "description": "Command run in the integrated terminal when launching OpenTony."
+        },
+        "opentony.terminalName": {
+          "type": "string",
+          "default": "OpenTony",
+          "description": "Integrated terminal tab name for OpenTony sessions."
+        },
+        "opentony.useOpenAIShim": {
+          "type": "boolean",
+          "default": false,
+          "description": "Optionally set TONY_USE_OPENAI=1 in launched OpenTony terminals."
+        },
+        "opentony.permissionMode": {
+          "type": "string",
+          "default": "acceptEdits",
+          "enum": ["default", "acceptEdits", "bypassPermissions", "plan"],
+          "enumDescriptions": [
+            "Prompt for permission on each tool use (requires manual approval)",
+            "Auto-approve file edits, prompt for other operations (recommended)",
+            "Auto-approve all operations without prompting",
+            "Read-only mode — no file modifications allowed"
+          ],
+          "description": "Permission mode for chat sessions. Controls which tool operations are auto-approved."
+        }
+      }
+    },
+    "themes": [
+      {
+        "label": "OpenTony Terminal Black",
+        "uiTheme": "vs-dark",
+        "path": "./themes/OpenTony-Terminal-Black.json"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "node --test ./src/*.test.js",
+    "lint": "node scripts/lint.js",
+    "package": "npx @vscode/vsce package --no-dependencies"
+  },
+  "keywords": [
+    "opentony",
+    "terminal",
+    "theme",
+    "cli",
+    "llm"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Gitlawb/opentony"
+  },
+  "license": "MIT"
+}

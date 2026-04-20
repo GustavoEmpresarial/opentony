@@ -4,6 +4,7 @@ import {
 } from '../../services/analytics/index.js'
 import type { LocalCommandCall } from '../../types/command.js'
 import { getGlobalConfig, saveGlobalConfig } from '../../utils/config.js'
+import { t, tf } from '../../i18n/index.js'
 
 export const call: LocalCommandCall = async () => {
   const config = getGlobalConfig()
@@ -29,10 +30,10 @@ export const call: LocalCommandCall = async () => {
 
   return {
     type: 'text',
-    value: `Editor mode set to ${newMode}. ${
+    value: `${tf('vim.modeSet', { mode: newMode })} ${
       newMode === 'vim'
-        ? 'Use Escape key to toggle between INSERT and NORMAL modes.'
-        : 'Using standard (readline) keyboard bindings.'
+        ? t('vim.vimHint')
+        : t('vim.standardHint')
     }`,
   }
 }

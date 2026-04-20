@@ -12,6 +12,7 @@ import {
   buildCodexProfileEnv,
   buildGeminiProfileEnv,
   buildMistralProfileEnv,
+  buildOllamaCloudProfileEnv,
   buildOllamaProfileEnv,
   buildOpenAIProfileEnv,
   createProfileFile,
@@ -27,6 +28,7 @@ import {
   hasLocalOllama,
   listAtomicChatModels,
   listOllamaModels,
+  listOpenAICompatibleModels,
 } from './provider-discovery.ts'
 
 function parseArg(name: string): string | null {
@@ -38,7 +40,16 @@ function parseArg(name: string): string | null {
 
 function parseProviderArg(): ProviderProfile | 'auto' {
   const p = parseArg('--provider')?.toLowerCase()
-  if (p === 'openai' || p === 'ollama' || p === 'codex' || p === 'gemini' || p === 'mistral' || p === 'atomic-chat') return p
+  if (
+    p === 'openai' ||
+    p === 'ollama' ||
+    p === 'ollama-cloud' ||
+    p === 'codex' ||
+    p === 'gemini' ||
+    p === 'mistral' ||
+    p === 'atomic-chat'
+  )
+    return p
   return 'auto'
 }
 
@@ -60,7 +71,7 @@ async function main(): Promise<void> {
   const argBaseUrl = parseArg('--base-url')
   const argApiKey = parseArg('--api-key')
   const goal = normalizeRecommendationGoal(
-    parseArg('--goal') || process.env.OPENCLAUDE_PROFILE_GOAL,
+    parseArg('--goal') || process.env.OPENTONY_PROFILE_GOAL,
   )
 
   let selected: ProviderProfile
@@ -121,6 +132,37 @@ async function main(): Promise<void> {
         getOllamaChatBaseUrl,
       },
     )
+  } else if (selected === 'ollama-cloud') {
+    const apiKey =
+      argApiKey ?? process.env.OLLAMA_API_KEY ?? process.env.OPENAI_API_KEY ?? null
+    const baseUrl = argBaseUrl ?? 'https://ollama.com/v1'
+    let model = argModel
+    if (!model && apiKey) {
+      const ids = await listOpenAICompatibleModels({
+        baseUrl,
+        apiKey,
+      })
+      model = ids?.[0] ?? null
+    }
+    if (!model) {
+      console.error(
+        'ollama-cloud: pass --model, or --api-key (or OLLAMA_API_KEY) so models can be listed from https://ollama.com/v1/models',
+      )
+      process.exit(1)
+    }
+    const built = buildOllamaCloudProfileEnv({
+      model,
+      baseUrl,
+      apiKey,
+      processEnv: process.env,
+    })
+    if (!built) {
+      console.error(
+        'ollama-cloud requires an API key. Create one at https://ollama.com/settings/keys — use --api-key or set OLLAMA_API_KEY.',
+      )
+      process.exit(1)
+    }
+    env = built
   } else if (selected === 'atomic-chat') {
     const model = argModel || (await listAtomicChatModels(argBaseUrl || undefined))[0]
     if (!model) {

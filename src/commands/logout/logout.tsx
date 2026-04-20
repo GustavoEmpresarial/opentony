@@ -13,6 +13,7 @@ import { gracefulShutdownSync } from '../../utils/gracefulShutdown.js';
 import { getSecureStorage } from '../../utils/secureStorage/index.js';
 import { clearToolSchemaCache } from '../../utils/toolSchemaCache.js';
 import { resetUserCache } from '../../utils/user.js';
+import { t } from '../../i18n/index.js';
 export async function performLogout({
   clearOnboarding = false
 }): Promise<void> {
@@ -73,7 +74,7 @@ export async function call(): Promise<React.ReactNode> {
   await performLogout({
     clearOnboarding: true
   });
-  const message = <Text>Successfully logged out from your Anthropic account.</Text>;
+  const message = <Text>{t('logout.successful')}</Text>;
   setTimeout(() => {
     gracefulShutdownSync(0, 'logout');
   }, 200);

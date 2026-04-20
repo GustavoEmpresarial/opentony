@@ -64,7 +64,7 @@ export const PermissionsSchema = lazySchema(() =>
             : EXTERNAL_PERMISSION_MODES,
         )
         .optional()
-        .describe('Default permission mode when Claude Code needs access'),
+        .describe('Default permission mode when OpenTony needs access'),
       disableBypassPermissionsMode: z
         .enum(['disable'])
         .optional()
@@ -265,7 +265,7 @@ export const SettingsSchema = lazySchema(() =>
       $schema: z
         .literal(CLAUDE_CODE_SETTINGS_SCHEMA_URL)
         .optional()
-        .describe('JSON Schema reference for Claude Code settings'),
+        .describe('JSON Schema reference for OpenTony settings'),
       apiKeyHelper: z
         .string()
         .optional()
@@ -298,7 +298,7 @@ export const SettingsSchema = lazySchema(() =>
                   .describe('IdP issuer URL for OIDC discovery'),
                 clientId: z
                   .string()
-                  .describe("Claude Code's client_id registered at the IdP"),
+                  .describe("OpenTony's client_id registered at the IdP"),
                 callbackPort: z
                   .number()
                   .int()
@@ -339,7 +339,7 @@ export const SettingsSchema = lazySchema(() =>
         ),
       env: EnvironmentVariablesSchema()
         .optional()
-        .describe('Environment variables to set for Claude Code sessions'),
+        .describe('Environment variables to set for OpenTony sessions'),
       // Attribution for commits and PRs
       attribution: z
         .object({
@@ -361,20 +361,20 @@ export const SettingsSchema = lazySchema(() =>
         .optional()
         .describe(
           'Customize attribution text for commits and PRs. ' +
-            'Each field defaults to the standard Claude Code attribution if not set.',
+            'Each field defaults to the standard OpenTony attribution if not set.',
         ),
       includeCoAuthoredBy: z
         .boolean()
         .optional()
         .describe(
           'Deprecated: Use attribution instead. ' +
-            "Whether to include Claude's co-authored by attribution in commits and PRs (defaults to true)",
+            "Whether to include OpenTony's co-authored by attribution in commits and PRs (defaults to true)", // refactored: replaced legacy product branding
         ),
       includeGitInstructions: z
         .boolean()
         .optional()
         .describe(
-          "Include built-in commit and PR workflow instructions in Claude's system prompt (default: true)",
+          "Include built-in commit and PR workflow instructions in OpenTony's system prompt (default: true)", // refactored: replaced legacy product branding
         ),
       permissions: PermissionsSchema()
         .optional()
@@ -382,7 +382,7 @@ export const SettingsSchema = lazySchema(() =>
       model: z
         .string()
         .optional()
-        .describe('Override the default model used by Claude Code'),
+        .describe('Override the default model used by OpenTony'),
       // Enterprise allowlist of models
       availableModels: z
         .array(z.string())
@@ -633,12 +633,12 @@ export const SettingsSchema = lazySchema(() =>
             'these exact sources are blocked from being added as marketplaces. The check happens BEFORE ' +
             'downloading, so blocked sources never touch the filesystem.',
         ),
-      // Force a specific login method: 'claudeai' for Claude Pro/Max, 'console' for Console billing
+      // Force a specific login method: 'claudeai' for Tony Pro/Max, 'console' for Console billing // refactored: replaced legacy product naming in comment
       forceLoginMethod: z
         .enum(['claudeai', 'console'])
         .optional()
         .describe(
-          'Force a specific login method: "claudeai" for Claude Pro/Max, "console" for Console billing',
+          'Force a specific login method: "claudeai" for Tony Pro/Max, "console" for Console billing', // refactored: replaced legacy product naming in description
         ),
       // Organization UUID to use for OAuth login (will be added as URL param to authorization URL)
       forceLoginOrgUUID: z
@@ -657,8 +657,13 @@ export const SettingsSchema = lazySchema(() =>
         .string()
         .optional()
         .describe(
-          'Preferred language for Claude responses and voice dictation (e.g., "japanese", "spanish")',
+          'Preferred language for OpenTony responses and voice dictation (e.g., "japanese", "spanish")', // refactored: replaced legacy product naming
         ),
+      /** CLI / Ink interface language — English only. */
+      uiLocale: z
+        .literal('en')
+        .optional()
+        .describe('Interface language for OpenTony UI.'),
       skipWebFetchPreflight: z
         .boolean()
         .optional()
@@ -742,6 +747,31 @@ export const SettingsSchema = lazySchema(() =>
           'Map of agent identifier (subagent_type or team member name) to model name. ' +
             'Use "default" key as fallback. Model name must exist in agentModels. ' +
             'Example: { "Explore": "deepseek-chat", "general-purpose": "gpt-4o", "default": "gpt-4o" }',
+        ),
+      runtimeRoutingProviders: z
+        .record(
+          z.string(),
+          z.object({
+            model: z.string(),
+            baseURL: z.string().url(),
+            apiKey: z.string(),
+          }),
+        )
+        .optional()
+        .describe(
+          'Declarative multi-provider routing targets used by runtime failover. Example: { "ollama1": { "model": "qwen2.5-coder", "baseURL": "http://127.0.0.1:11434/v1", "apiKey": "ollama" } }',
+        ),
+      runtimeRoutingChains: z
+        .record(z.string(), z.array(z.string()))
+        .optional()
+        .describe(
+          'Failover chain by workload profile (chat|coding|review). Example: { "coding": ["ollama1", "ollama2", "cloud"] }',
+        ),
+      runtimeRoutingStrategy: z
+        .enum(['cost', 'quality', 'latency', 'custom'])
+        .optional()
+        .describe(
+          'Policy used by runtime routing to prioritize providers before failover.',
         ),
       fastMode: z
         .boolean()
@@ -905,7 +935,7 @@ export const SettingsSchema = lazySchema(() =>
               .boolean()
               .optional()
               .describe(
-                'Start Claude in assistant mode (custom system prompt, brief view, scheduled check-in skills)',
+                'Start OpenTony in assistant mode (custom system prompt, brief view, scheduled check-in skills)', // refactored: replaced legacy product naming
               ),
             assistantName: z
               .string()
@@ -969,7 +999,7 @@ export const SettingsSchema = lazySchema(() =>
         .boolean()
         .optional()
         .describe(
-          'Enable auto-memory for this project. When false, Claude will not read from or write to the auto-memory directory.',
+          'Enable auto-memory for this project. When false, OpenTony will not read from or write to the auto-memory directory.', // refactored: replaced legacy product naming
         ),
       autoMemoryDirectory: z
         .string()

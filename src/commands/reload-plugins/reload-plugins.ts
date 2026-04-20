@@ -5,7 +5,7 @@ import type { LocalCommandCall } from '../../types/command.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
 import { refreshActivePlugins } from '../../utils/plugins/refresh.js'
 import { settingsChangeDetector } from '../../utils/settings/changeDetector.js'
-import { plural } from '../../utils/stringUtils.js'
+import { t, tf } from '../../i18n/index.js'
 
 export const call: LocalCommandCall = async (_args, context) => {
   // CCR: re-pull user settings before the cache sweep so enabledPlugins /
@@ -41,21 +41,20 @@ export const call: LocalCommandCall = async (_args, context) => {
     n(r.command_count, 'skill'),
     n(r.agent_count, 'agent'),
     n(r.hook_count, 'hook'),
-    // "plugin MCP/LSP" disambiguates from user-config/built-in servers,
-    // which /reload-plugins doesn't touch. Commands/hooks are plugin-only;
-    // agent_count is total agents (incl. built-ins). (gh-31321)
-    n(r.mcp_count, 'plugin MCP server'),
-    n(r.lsp_count, 'plugin LSP server'),
-  ]
-  let msg = `Reloaded: ${parts.join(' · ')}`
+    n(r.mcp_count, 'mcp'),
+    n(r.lsp_count, 'lsp'),
+  ].filter(p => !p.startsWith('0 '))
+  let msg = tf('reloadPlugins.reloaded', { parts: parts.join(' · ') })
 
   if (r.error_count > 0) {
-    msg += `\n${n(r.error_count, 'error')} during load. Run /doctor for details.`
+    const errorUnit = r.error_count === 1 ? t('reloadPlugins.errorUnit') : t('reloadPlugins.errorUnits')
+    msg += `\n${tf('reloadPlugins.errors', { count: r.error_count, errorUnit })}`
   }
 
   return { type: 'text', value: msg }
 }
 
-function n(count: number, noun: string): string {
-  return `${count} ${plural(count, noun)}`
+function n(count: number, key: string): string {
+  const unit = count === 1 ? t(`reloadPlugins.${key}`) : t(`reloadPlugins.${key}s`)
+  return `${count} ${unit}`
 }

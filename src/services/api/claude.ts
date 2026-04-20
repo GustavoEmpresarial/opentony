@@ -67,6 +67,7 @@ import {
   getModelMaxOutputTokens,
   getSonnet1mExpTreatmentEnabled,
 } from '../../utils/context.js'
+import { getOpenAIMaxOutputTokens } from '../../utils/model/openaiContextWindows.js'
 import { resolveAppliedEffort } from '../../utils/effort.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
 import { errorMessage } from '../../utils/errors.js'
@@ -252,6 +253,7 @@ import {
   CannotRetryError,
   FallbackTriggeredError,
   is529Error,
+  type RetryFallbackRoute,
   type RetryContext,
   withRetry,
 } from './withRetry.js'
@@ -689,6 +691,7 @@ export type Options = {
   extraToolSchemas?: BetaToolUnion[]
   maxOutputTokensOverride?: number
   fallbackModel?: string
+  fallbackRoutes?: RetryFallbackRoute[]
   onStreamingFallback?: () => void
   querySource: QuerySource
   agents: AgentDefinition[]
@@ -834,6 +837,7 @@ export async function* executeNonStreamingRequest(
   retryOptions: {
     model: string
     fallbackModel?: string
+    fallbackRoutes?: RetryFallbackRoute[]
     thinkingConfig: ThinkingConfig
     fastMode?: boolean
     signal: AbortSignal
@@ -908,6 +912,7 @@ export async function* executeNonStreamingRequest(
     {
       model: retryOptions.model,
       fallbackModel: retryOptions.fallbackModel,
+      fallbackRoutes: retryOptions.fallbackRoutes,
       thinkingConfig: retryOptions.thinkingConfig,
       ...(isFastModeEnabled() && { fastMode: retryOptions.fastMode }),
       signal: retryOptions.signal,
@@ -1858,6 +1863,7 @@ async function* queryModel(
       {
         model: options.model,
         fallbackModel: options.fallbackModel,
+        fallbackRoutes: options.fallbackRoutes,
         thinkingConfig,
         ...(isFastModeEnabled() ? { fastMode: isFastMode } : false),
         signal,
@@ -2573,6 +2579,7 @@ async function* queryModel(
         {
           model: options.model,
           fallbackModel: options.fallbackModel,
+          fallbackRoutes: options.fallbackRoutes,
           thinkingConfig,
           ...(isFastModeEnabled() && { fastMode: isFastMode }),
           signal,
@@ -2668,10 +2675,15 @@ async function* queryModel(
       try {
         // Fall back to non-streaming mode
         const result = yield* executeNonStreamingRequest(
-          { model: options.model, source: options.querySource },
+          {
+            model: options.model,
+            source: options.querySource,
+            providerOverride: options.providerOverride,
+          },
           {
             model: options.model,
             fallbackModel: options.fallbackModel,
+            fallbackRoutes: options.fallbackRoutes,
             thinkingConfig,
             ...(isFastModeEnabled() && { fastMode: isFastMode }),
             signal,
@@ -3313,7 +3325,7 @@ export async function queryHaiku({
 type QueryWithModelOptions = Omit<Options, 'getToolPermissionContext'>
 
 /**
- * Query a specific model through the Claude Code infrastructure.
+ * Query a specific model through the OpenTony infrastructure.
  * This goes through the full query pipeline including proper authentication,
  * betas, and headers - unlike direct API calls.
  */
@@ -3417,7 +3429,11 @@ function isMaxTokensCapEnabled(): boolean {
 }
 
 export function getMaxOutputTokensForModel(model: string): number {
-  const maxOutputTokens = getModelMaxOutputTokens(model)
+  const openAIMaxOutputTokens = getOpenAIMaxOutputTokens(model)
+  const maxOutputTokens =
+    openAIMaxOutputTokens !== undefined
+      ? { default: openAIMaxOutputTokens, upperLimit: openAIMaxOutputTokens }
+      : getModelMaxOutputTokens(model)
 
   // Slot-reservation cap: drop default to 8k for all models. BQ p99 output
   // = 4,911 tokens; 32k/64k defaults over-reserve 8-16× slot capacity.

@@ -6,6 +6,7 @@ import { getSessionId } from '../../bootstrap/state.js';
 import type { LocalJSXCommandContext } from '../../commands.js';
 import { useIsInsideModal } from '../../context/modalContext.js';
 import { Box, Text, useTheme } from '../../ink.js';
+import { t } from '../../i18n/index.js';
 import { type AppState, useAppState } from '../../state/AppState.js';
 import { getCwd } from '../../utils/cwd.js';
 import { getCurrentSessionTitle } from '../../utils/sessionStorage.js';
@@ -19,18 +20,18 @@ type Props = {
 function buildPrimarySection(): Property[] {
   const sessionId = getSessionId();
   const customTitle = getCurrentSessionTitle(sessionId);
-  const nameValue = customTitle ?? <Text dimColor>/rename to add a name</Text>;
+  const nameValue = customTitle ?? <Text dimColor>{t('statusPanel.renameHint')}</Text>;
   return [{
-    label: 'Version',
+    label: t('statusPanel.version'),
     value: MACRO.DISPLAY_VERSION ?? MACRO.VERSION
   }, {
-    label: 'Session name',
+    label: t('statusPanel.sessionName'),
     value: nameValue
   }, {
-    label: 'Session ID',
+    label: t('statusPanel.sessionId'),
     value: sessionId
   }, {
-    label: 'cwd',
+    label: t('statusPanel.cwd'),
     value: getCwd()
   }, ...buildAccountProperties(), ...buildAPIProviderProperties()];
 }
@@ -47,7 +48,7 @@ function buildSecondarySection({
 }): Property[] {
   const modelLabel = getModelDisplayLabel(mainLoopModel);
   return [{
-    label: 'Model',
+    label: t('statusPanel.model'),
     value: modelLabel
   }, ...buildIDEProperties(mcp.clients, context.options.ideInstallationStatus, theme), ...buildMcpProperties(mcp.clients, theme), ...buildSandboxProperties(), ...buildSettingSourcesProperties()];
 }
@@ -169,7 +170,7 @@ export function Status(t0) {
   }
   let t7;
   if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
-    t7 = <Text dimColor={true}><ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="cancel" /></Text>;
+    t7 = <Text dimColor={true}><ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description={t('common.cancel')} /></Text>;
     $[16] = t7;
   } else {
     t7 = $[16];
@@ -212,7 +213,7 @@ function Diagnostics(t0) {
   }
   let t1;
   if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-    t1 = <Text bold={true}>System Diagnostics</Text>;
+    t1 = <Text bold={true}>{t('statusPanel.systemDiagnostics')}</Text>;
     $[0] = t1;
   } else {
     t1 = $[0];

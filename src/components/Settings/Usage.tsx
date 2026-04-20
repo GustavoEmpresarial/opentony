@@ -12,6 +12,7 @@ import { formatResetText } from '../../utils/format.js';
 import { logError } from '../../utils/log.js';
 import { getAPIProvider } from '../../utils/model/providers.js';
 import { jsonStringify } from '../../utils/slowOperations.js';
+import { t, tf } from '../../i18n/index.js';
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js';
 import { Byline } from '../design-system/Byline.js';
 import { ProgressBar } from '../design-system/ProgressBar.js';
@@ -41,7 +42,7 @@ function LimitBar(t0) {
   if (utilization === null) {
     return null;
   }
-  const usedText = `${Math.floor(utilization)}% used`;
+  const usedText = tf('usage.used', { percent: Math.floor(utilization) });
   let subtext;
   if (resets_at) {
     let t2;
@@ -53,7 +54,7 @@ function LimitBar(t0) {
     } else {
       t2 = $[2];
     }
-    subtext = `Resets ${t2}`;
+    subtext = tf('usage.resets', { time: t2 });
   }
   if (extraSubtext) {
     if (subtext) {
@@ -196,7 +197,7 @@ function AnthropicUsage(): React.ReactNode {
         };
       };
       const responseBody = axiosError.response?.data ? jsonStringify(axiosError.response.data) : undefined;
-      setError(responseBody ? `Failed to load usage data: ${responseBody}` : 'Failed to load usage data');
+      setError(responseBody ? tf('usage.failedLoad', { message: responseBody }) : t('usage.failedLoad', { message: '' }));
     } finally {
       setIsLoading(false);
     }
@@ -223,9 +224,9 @@ function AnthropicUsage(): React.ReactNode {
   }
   if (!utilization) {
     return <Box flexDirection="column" gap={1}>
-        <Text dimColor>Loading usage data…</Text>
+        <Text dimColor>{t('usage.loading')}</Text>
         <Text dimColor>
-          <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="cancel" />
+          <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description={t('common.cancel')} />
         </Text>
       </Box>;
   }
@@ -237,19 +238,19 @@ function AnthropicUsage(): React.ReactNode {
   const subscriptionType = getSubscriptionType();
   const showSonnetBar = subscriptionType === 'max' || subscriptionType === 'team' || subscriptionType === null;
   const limits = [{
-    title: 'Current session',
+    title: t('usage.currentSession'),
     limit: utilization.five_hour
   }, {
-    title: 'Current week (all models)',
+    title: t('usage.currentWeekAll'),
     limit: utilization.seven_day
   }, ...(showSonnetBar ? [{
-    title: 'Current week (Sonnet only)',
+    title: t('usage.currentWeekSonnet'),
     limit: utilization.seven_day_sonnet
   }] : [])];
   return <Box flexDirection="column" gap={1} width="100%">
       {limits.some(({
       limit
-    }) => limit) || <Text dimColor>/usage is only available for subscription plans.</Text>}
+    }) => limit) || <Text dimColor>{t('usage.subscriptionOnly')}</Text>}
 
       {limits.map(({
       title,
@@ -275,7 +276,7 @@ type ExtraUsageSectionProps = {
   extraUsage: ExtraUsage;
   maxWidth: number;
 };
-const EXTRA_USAGE_SECTION_TITLE = 'Extra usage';
+const EXTRA_USAGE_SECTION_TITLE_KEY = 'usage.extraUsage';
 function ExtraUsageSection(t0) {
   const $ = _c(20);
   const {
@@ -287,11 +288,11 @@ function ExtraUsageSection(t0) {
   if (!isProOrMax) {
     return false;
   }
-  if (!extraUsage.is_enabled) {
+    if (!extraUsage.is_enabled) {
     if (extraUsageCommand.isEnabled()) {
       let t1;
       if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-        t1 = <Box flexDirection="column"><Text bold={true}>{EXTRA_USAGE_SECTION_TITLE}</Text><Text dimColor={true}>Extra usage not enabled · /extra-usage to enable</Text></Box>;
+        t1 = <Box flexDirection="column"><Text bold={true}>{t(EXTRA_USAGE_SECTION_TITLE_KEY)}</Text><Text dimColor={true}>{t('usage.extraUsageNotEnabled')}</Text></Box>;
         $[0] = t1;
       } else {
         t1 = $[0];
@@ -303,7 +304,7 @@ function ExtraUsageSection(t0) {
   if (extraUsage.monthly_limit === null) {
     let t1;
     if ($[1] === Symbol.for("react.memo_cache_sentinel")) {
-      t1 = <Box flexDirection="column"><Text bold={true}>{EXTRA_USAGE_SECTION_TITLE}</Text><Text dimColor={true}>Unlimited</Text></Box>;
+      t1 = <Box flexDirection="column"><Text bold={true}>{t(EXTRA_USAGE_SECTION_TITLE_KEY)}</Text><Text dimColor={true}>{t('usage.unlimited')}</Text></Box>;
       $[1] = t1;
     } else {
       t1 = $[1];
@@ -341,7 +342,7 @@ function ExtraUsageSection(t0) {
     const now = new Date();
     const oneMonthReset = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     T0 = LimitBar;
-    t7 = EXTRA_USAGE_SECTION_TITLE;
+    t7 = t(EXTRA_USAGE_SECTION_TITLE_KEY);
     t5 = extraUsage.utilization;
     t6 = oneMonthReset.toISOString();
     $[6] = extraUsage.utilization;
@@ -367,7 +368,7 @@ function ExtraUsageSection(t0) {
   } else {
     t8 = $[13];
   }
-  const t9 = `${formattedUsedCredits} / ${formattedMonthlyLimit} spent`;
+  const t9 = tf('usage.spent', { spent: formattedUsedCredits, limit: formattedMonthlyLimit });
   let t10;
   if ($[14] !== T0 || $[15] !== maxWidth || $[16] !== t7 || $[17] !== t8 || $[18] !== t9) {
     t10 = <T0 title={t7} limit={t8} showTimeInReset={false} extraSubtext={t9} maxWidth={maxWidth} />;

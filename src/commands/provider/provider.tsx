@@ -29,6 +29,7 @@ import {
   buildCodexProfileEnv,
   buildGeminiProfileEnv,
   buildMistralProfileEnv,
+  buildOllamaCloudProfileEnv,
   buildOllamaProfileEnv,
   buildOpenAIProfileEnv,
   createProfileFile,
@@ -77,6 +78,7 @@ type Step =
   | { name: 'auto-goal' }
   | { name: 'auto-detect'; goal: RecommendationGoal }
   | { name: 'ollama-detect' }
+  | { name: 'ollama-cloud-key' }
   | { name: 'openai-key'; defaultModel: string }
   | { name: 'openai-base'; apiKey: string; defaultModel: string }
   | {
@@ -358,6 +360,25 @@ function buildSavedProfileSummary(
           env,
         ),
       }
+    case 'ollama-cloud':
+      return {
+        providerLabel: 'Ollama Cloud',
+        modelLabel: getSafeDisplayValue(
+          env.OPENAI_MODEL,
+          process.env,
+          env,
+        ),
+        endpointLabel: getSafeDisplayValue(
+          env.OPENAI_BASE_URL ?? 'https://ollama.com/v1',
+          process.env,
+          env,
+        ),
+        credentialLabel:
+          maskSecretForDisplay(env.OPENAI_API_KEY) !== undefined ||
+          maskSecretForDisplay(env.OLLAMA_API_KEY) !== undefined
+            ? 'configured'
+            : undefined,
+      }
     case 'openai':
     default: {
       const baseUrl = env.OPENAI_BASE_URL ?? DEFAULT_OPENAI_BASE_URL
@@ -407,13 +428,13 @@ export function buildProfileSaveMessage(
 
   lines.push(`Profile: ${filePath}`)
   if (options?.activatedInSession) {
-    lines.push('OpenClaude switched to it for this session.')
+    lines.push('OpenTony switched to it for this session.')
   } else if (options?.activationWarning) {
     lines.push(
       `Saved for next startup. Warning: could not activate it in this session (${options.activationWarning}).`,
     )
   } else {
-    lines.push('Restart OpenClaude to use it.')
+    lines.push('Restart OpenTony to use it.')
   }
 
   return lines.join('\n')
@@ -567,7 +588,7 @@ function ProviderChooser({
   const summary = buildCurrentProviderSummary()
   const canUseCodexOAuth = !isBareMode()
   const helperText = canUseCodexOAuth
-    ? 'Save a provider profile without editing environment variables first. Codex profiles backed by env, auth.json, or OpenClaude secure storage can switch this session immediately when validation succeeds.'
+    ? 'Save a provider profile without editing environment variables first. Codex profiles backed by env, auth.json, or OpenTony secure storage can switch this session immediately when validation succeeds.'
     : 'Save a provider profile without editing environment variables first. Codex profiles backed by env or auth.json can switch this session immediately.'
   const options: OptionWithDescription<ProviderChoice>[] = [
     {
@@ -580,6 +601,11 @@ function ProviderChooser({
       label: 'Ollama',
       value: 'ollama',
       description: 'Use a local Ollama model with no API key',
+    },
+    {
+      label: 'Ollama Cloud',
+      value: 'ollama-cloud',
+      description: 'Hosted models at ollama.com (API key from ollama.com/settings/keys)',
     },
     {
       label: 'OpenAI-compatible',
@@ -618,7 +644,7 @@ function ProviderChooser({
     options.push({
       label: 'Clear saved profile',
       value: 'clear',
-      description: 'Remove .openclaude-profile.json and return to normal startup',
+      description: 'Remove .opentony-profile.json and return to normal startup',
     })
   }
 
@@ -995,7 +1021,7 @@ function CodexOAuthStep({
     const env = buildCodexOAuthProfileEnv(tokens)
     if (!env) {
       throw new Error(
-        'Codex OAuth succeeded, but OpenClaude could not build a Codex profile from the stored credentials.',
+        'Codex OAuth succeeded, but OpenTony could not build a Codex profile from the stored credentials.',
       )
     }
 
@@ -1035,7 +1061,7 @@ function CodexOAuthStep({
     <Dialog title="Codex OAuth" onCancel={onBack}>
       <Box flexDirection="column" gap={1}>
         <Text>
-          Finish signing in with ChatGPT in your browser. OpenClaude will store
+          Finish signing in with ChatGPT in your browser. OpenTony will store
           the resulting Codex credentials securely for future sessions.
         </Text>
         {status.browserOpened === false ? (
@@ -1044,7 +1070,7 @@ function CodexOAuthStep({
           </Text>
         ) : status.browserOpened === true ? (
           <Text dimColor>
-            Browser opened. Complete the sign-in there, then OpenClaude will
+            Browser opened. Complete the sign-in there, then OpenTony will
             finish setup automatically.
           </Text>
         ) : (
@@ -1169,7 +1195,7 @@ function resolveCodexCredentials(processEnv: NodeJS.ProcessEnv):
       credentials.source === 'env'
         ? 'the current shell environment'
         : credentials.source === 'secure-storage'
-          ? 'OpenClaude secure storage'
+          ? 'OpenTony secure storage'
         : credentials.authPath ?? DEFAULT_CODEX_BASE_URL,
   }
 }
@@ -1191,6 +1217,8 @@ export function ProviderWizard({
               setStep({ name: 'auto-goal' })
             } else if (value === 'ollama') {
               setStep({ name: 'ollama-detect' })
+            } else if (value === 'ollama-cloud') {
+              setStep({ name: 'ollama-cloud-key' })
             } else if (value === 'openai') {
               setStep({
                 name: 'openai-key',
@@ -1207,7 +1235,7 @@ export function ProviderWizard({
               setStep({ name: 'codex-oauth' })
             } else if (value === 'clear') {
               const filePath = deleteProfileFile()
-              onDone(`Removed saved provider profile at ${filePath}. Restart OpenClaude to go back to normal startup.`, {
+              onDone(`Removed saved provider profile at ${filePath}. Restart OpenTony to go back to normal startup.`, {
                 display: 'system',
               })
             } else {
@@ -1245,6 +1273,49 @@ export function ProviderWizard({
           onSave={(profile, env) => finishProfileSave(onDone, profile, env)}
           onBack={() => setStep({ name: 'choose' })}
           onCancel={() => onDone()}
+        />
+      )
+
+    case 'ollama-cloud-key':
+      return (
+        <TextEntryDialog
+          resetStateKey={step.name}
+          title="Ollama Cloud"
+          subtitle="Step 1 of 1"
+          description={
+            <>
+              Paste your API key from{' '}
+              <Text bold>ollama.com/settings/keys</Text>. The default model is
+              gpt-oss:120b — change it later with /model if needed.
+            </>
+          }
+          initialValue=""
+          placeholder="ollama key…"
+          mask="*"
+          allowEmpty={false}
+          validate={value => {
+            const candidate = value.trim()
+            return sanitizeApiKey(candidate)
+              ? null
+              : 'Enter a valid Ollama Cloud API key.'
+          }}
+          onSubmit={value => {
+            const apiKey = value.trim()
+            const env = buildOllamaCloudProfileEnv({
+              apiKey,
+              model: null,
+              baseUrl: null,
+              processEnv: process.env,
+            })
+            if (!env) {
+              onDone('Could not build Ollama Cloud profile.', {
+                display: 'system',
+              })
+              return
+            }
+            finishProfileSave(onDone, 'ollama-cloud', env)
+          }}
+          onCancel={() => setStep({ name: 'choose' })}
         />
       )
 

@@ -51,9 +51,6 @@ const LANGUAGE_NAME_TO_CODE: Record<string, string> = {
   日本語: 'ja',
   german: 'de',
   deutsch: 'de',
-  portuguese: 'pt',
-  português: 'pt',
-  portugues: 'pt',
   italian: 'it',
   italiano: 'it',
   korean: 'ko',
@@ -96,7 +93,6 @@ const SUPPORTED_LANGUAGE_CODES = new Set([
   'fr',
   'ja',
   'de',
-  'pt',
   'it',
   'ko',
   'hi',
@@ -501,7 +497,7 @@ export function useVoice({
           } else if (!hadAudioSignal) {
             // Distinguish silent mic (capture issue) from speech not recognized.
             onErrorRef.current?.(
-              'No audio detected from microphone. Check that the correct input device is selected and that Claude Code has microphone access.',
+              'No audio detected from microphone. Check that the correct input device is selected and that OpenTony has microphone access.',
             )
           } else {
             onErrorRef.current?.('No speech detected.')

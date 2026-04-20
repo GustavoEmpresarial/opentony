@@ -1,5 +1,6 @@
 import { feature } from 'bun:bundle'
 import type { PartialCompactDirection } from '../../types/message.js'
+import { tf } from '../../i18n/index.js'
 
 // Dead code elimination: conditional import for proactive mode
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -341,30 +342,24 @@ export function getCompactUserSummaryMessage(
   recentMessagesPreserved?: boolean,
 ): string {
   const formattedSummary = formatCompactSummary(summary)
-
-  let baseSummary = `This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
-
-${formattedSummary}`
+  let baseSummary = tf('compact.continuingConversation', { formattedSummary })
 
   if (transcriptPath) {
-    baseSummary += `\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: ${transcriptPath}`
+    baseSummary += `\n\n${tf('compact.readFullTranscript', { path: transcriptPath })}`
   }
 
   if (recentMessagesPreserved) {
-    baseSummary += `\n\nRecent messages are preserved verbatim.`
+    baseSummary += `\n\n${tf('compact.recentMessagesPreserved')}`
   }
 
   if (suppressFollowUpQuestions) {
-    let continuation = `${baseSummary}
-Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.`
+    let continuation = `${baseSummary}\n\n${tf('compact.continuationNoQuestions')}`
 
     if (
       (feature('PROACTIVE') || feature('KAIROS')) &&
       proactiveModule?.isProactiveActive()
     ) {
-      continuation += `
-
-You are running in autonomous/proactive mode. This is NOT a first wake-up — you were already working autonomously before compaction. Continue your work loop: pick up where you left off based on the summary above. Do not greet the user or ask what to work on.`
+      continuation += `\n\n${tf('compact.proactiveMode')}`
     }
 
     return continuation
