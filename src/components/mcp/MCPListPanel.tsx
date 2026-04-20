@@ -89,7 +89,7 @@ function groupServersByScope(serverList: ServerInfo[]): Map<ConfigScope, ServerI
   }
   return groups;
 }
-export function MCPListPanel(t0) {
+export function MCPListPanel(t0: Props) {
   const $ = _c(78);
   const {
     servers,
@@ -261,7 +261,7 @@ export function MCPListPanel(t0) {
   useKeybindings(t11, t12);
   let t13;
   if ($[30] !== selectableItems) {
-    t13 = server_2 => selectableItems.findIndex(item_0 => item_0.type === "server" && item_0.server === server_2);
+    t13 = (server_2: any) => selectableItems.findIndex((item_0: any) => item_0.type === "server" && item_0.server === server_2);
     $[30] = selectableItems;
     $[31] = t13;
   } else {
@@ -270,7 +270,7 @@ export function MCPListPanel(t0) {
   const getServerIndex = t13;
   let t14;
   if ($[32] !== selectableItems) {
-    t14 = agentServer_0 => selectableItems.findIndex(item_1 => item_1.type === "agent-server" && item_1.agentServer === agentServer_0);
+    t14 = (agentServer_0: any) => selectableItems.findIndex((item_1: any) => item_1.type === "agent-server" && item_1.agentServer === agentServer_0);
     $[32] = selectableItems;
     $[33] = t14;
   } else {
@@ -299,7 +299,7 @@ export function MCPListPanel(t0) {
   }
   let t17;
   if ($[37] !== getServerIndex || $[38] !== selectedIndex || $[39] !== theme) {
-    t17 = server_3 => {
+    t17 = (server_3: any) => {
       const index = getServerIndex(server_3);
       const isSelected = selectedIndex === index;
       let statusIcon;
@@ -346,7 +346,7 @@ export function MCPListPanel(t0) {
   const renderServerItem = t17;
   let t18;
   if ($[41] !== getAgentServerIndex || $[42] !== selectedIndex || $[43] !== theme) {
-    t18 = agentServer_1 => {
+    t18 = (agentServer_1: any) => {
       const index_0 = getAgentServerIndex(agentServer_1);
       const isSelected_0 = selectedIndex === index_0;
       const statusIcon_0 = agentServer_1.needsAuth ? color("warning", theme)(figures.triangleUpOutline) : color("inactive", theme)(figures.radioOff);
@@ -380,13 +380,13 @@ export function MCPListPanel(t0) {
   const t21 = `${totalServers} ${t20}`;
   let t22;
   if ($[48] !== renderServerItem || $[49] !== serversByScope) {
-    t22 = SCOPE_ORDER.map(scope_0 => {
+    t22 = SCOPE_ORDER.map((scope_0: any) => {
       const scopeServers_0 = serversByScope.get(scope_0);
       if (!scopeServers_0 || scopeServers_0.length === 0) {
         return null;
       }
       const heading = getScopeHeading(scope_0);
-      return <Box key={scope_0} flexDirection="column" marginBottom={1}><Box paddingLeft={2}><Text bold={true}>{heading.label}</Text>{heading.path && <Text dimColor={true}> ({heading.path})</Text>}</Box>{scopeServers_0.map(server_4 => renderServerItem(server_4))}</Box>;
+      return <Box key={scope_0} flexDirection="column" marginBottom={1}><Box paddingLeft={2}><Text bold={true}>{heading.label}</Text>{heading.path && <Text dimColor={true}> ({heading.path})</Text>}</Box>{(scopeServers_0 as any[]).map((server_4: any) => renderServerItem(server_4))}</Box>;
     });
     $[48] = renderServerItem;
     $[49] = serversByScope;
@@ -396,7 +396,7 @@ export function MCPListPanel(t0) {
   }
   let t23;
   if ($[51] !== claudeAiServers || $[52] !== renderServerItem) {
-    t23 = claudeAiServers.length > 0 && <Box flexDirection="column" marginBottom={1}><Box paddingLeft={2}><Text bold={true}>claude.ai</Text></Box>{claudeAiServers.map(server_5 => renderServerItem(server_5))}</Box>;
+    t23 = claudeAiServers.length > 0 && <Box flexDirection="column" marginBottom={1}><Box paddingLeft={2}><Text bold={true}>claude.ai</Text></Box>{claudeAiServers.map((server_5: any) => renderServerItem(server_5))}</Box>;
     $[51] = claudeAiServers;
     $[52] = renderServerItem;
     $[53] = t23;
@@ -405,7 +405,7 @@ export function MCPListPanel(t0) {
   }
   let t24;
   if ($[54] !== agentServers || $[55] !== renderAgentServerItem) {
-    t24 = agentServers.length > 0 && <Box flexDirection="column" marginBottom={1}><Box paddingLeft={2}><Text bold={true}>Agent MCPs</Text></Box>{[...new Set(agentServers.flatMap(_temp6))].map(agentName => <Box key={agentName} flexDirection="column" marginTop={1}><Box paddingLeft={2}><Text dimColor={true}>@{agentName}</Text></Box>{agentServers.filter(s_3 => s_3.sourceAgents.includes(agentName)).map(agentServer_2 => renderAgentServerItem(agentServer_2))}</Box>)}</Box>;
+    t24 = agentServers.length > 0 && <Box flexDirection="column" marginBottom={1}><Box paddingLeft={2}><Text bold={true}>Agent MCPs</Text></Box>{[...new Set(agentServers.flatMap(_temp6))].map((agentName: any) => <Box key={agentName} flexDirection="column" marginTop={1}><Box paddingLeft={2}><Text dimColor={true}>@{agentName}</Text></Box>{agentServers.filter((s_3: any) => s_3.sourceAgents.includes(agentName)).map((agentServer_2: any) => renderAgentServerItem(agentServer_2))}</Box>)}</Box>;
     $[54] = agentServers;
     $[55] = renderAgentServerItem;
     $[56] = t24;
@@ -414,7 +414,7 @@ export function MCPListPanel(t0) {
   }
   let t25;
   if ($[57] !== dynamicServers || $[58] !== renderServerItem) {
-    t25 = dynamicServers.length > 0 && <Box flexDirection="column" marginBottom={1}><Box paddingLeft={2}><Text bold={true}>{dynamicHeading.label}</Text>{dynamicHeading.path && <Text dimColor={true}> ({dynamicHeading.path})</Text>}</Box>{dynamicServers.map(server_6 => renderServerItem(server_6))}</Box>;
+    t25 = dynamicServers.length > 0 && <Box flexDirection="column" marginBottom={1}><Box paddingLeft={2}><Text bold={true}>{dynamicHeading.label}</Text>{dynamicHeading.path && <Text dimColor={true}> ({dynamicHeading.path})</Text>}</Box>{dynamicServers.map((server_6: any) => renderServerItem(server_6))}</Box>;
     $[57] = dynamicServers;
     $[58] = renderServerItem;
     $[59] = t25;
@@ -483,21 +483,21 @@ export function MCPListPanel(t0) {
   }
   return t32;
 }
-function _temp6(s_2) {
+function _temp6(s_2: any) {
   return s_2.sourceAgents;
 }
-function _temp5(s_1) {
+function _temp5(s_1: any) {
   return s_1.client.type === "failed";
 }
-function _temp4(a_0, b_0) {
+function _temp4(a_0: any, b_0: any) {
   return a_0.name.localeCompare(b_0.name);
 }
-function _temp3(a, b) {
+function _temp3(a: any, b: any) {
   return a.name.localeCompare(b.name);
 }
-function _temp2(s_0) {
+function _temp2(s_0: any) {
   return s_0.client.config.type === "claudeai-proxy";
 }
-function _temp(s) {
+function _temp(s: any) {
   return s.client.config.type !== "claudeai-proxy";
 }
