@@ -462,6 +462,19 @@ export const messagesEn = {
       },
     },
     permissions: {
+      modes: {
+        default: 'Default',
+        plan: 'Plan Mode',
+        planShort: 'Plan',
+        acceptEdits: 'Accept edits',
+        acceptEditsShort: 'Accept',
+        bypassPermissions: 'Bypass Permissions',
+        bypassPermissionsShort: 'Bypass',
+        dontAsk: "Don't Ask",
+        dontAskShort: 'DontAsk',
+        auto: 'Auto mode',
+        autoShort: 'Auto',
+      },
       tabs: {
         recent: 'Recent',
         allow: 'Allowed',
@@ -791,21 +804,7 @@ export const messagesEn = {
       invalidSettingsFiles: 'Found invalid settings files: {files}. They will be ignored.',
       noWritePermissions: 'No write permissions for auto-updates (requires sudo)',
     },
-    permissions: {
-      modes: {
-        default: 'Default',
-        plan: 'Plan Mode',
-        planShort: 'Plan',
-        acceptEdits: 'Accept edits',
-        acceptEditsShort: 'Accept',
-        bypassPermissions: 'Bypass Permissions',
-        bypassPermissionsShort: 'Bypass',
-        dontAsk: "Don't Ask",
-        dontAskShort: 'DontAsk',
-        auto: 'Auto mode',
-        autoShort: 'Auto',
-      },
-    },
+
     cmd: {
       config: {
         description: 'Open config panel',
@@ -1003,35 +1002,7 @@ export const messagesEn = {
     import: 'Import storage data',
     reset: 'Reset storage',
   },
-  permissions: {
-    behavior: {
-      allowed: 'Allowed',
-      denied: 'Denied',
-      ask: 'Ask',
-    },
-    details: {
-      title: 'Rule Details',
-      managedRule: 'This rule is managed and cannot be edited.',
-      deleteConfirm: 'Are you sure you want to delete this rule?',
-    },
-    help: {
-      allow: 'Allow this tool without asking',
-      ask: 'Ask before running this tool',
-      deny: 'Deny this tool from running',
-    },
-    instruction: {
-      addRule: 'Add rule',
-      escToCancel: 'Esc to cancel',
-      pressAgainToExit: 'Press {key} again to exit',
-    },
-    tabs: {
-      recent: 'Recent',
-      allow: 'Allow',
-      ask: 'Ask',
-      deny: 'Deny',
-      workspace: 'Workspace',
-    },
-  },
+
   channelDowngrade: {
     title: 'Switch to Stable Channel',
     body:

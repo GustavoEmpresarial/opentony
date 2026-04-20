@@ -18,7 +18,7 @@ type Props = {
   }) => void;
   commands: Command[];
 };
-export function HelpV2(t0) {
+export function HelpV2(t0: Props) {
   const $ = _c(44);
   const {
     onClose,
@@ -59,16 +59,16 @@ export function HelpV2(t0) {
   let t3;
   if ($[3] !== commands) {
     const builtinNames = builtInCommandNames();
-    builtinCommands = commands.filter(cmd => builtinNames.has(cmd.name) && !cmd.isHidden);
-    let t4;
+    builtinCommands = commands.filter((cmd: any) => builtinNames.has(cmd.name) && !cmd.isHidden);
+    let t4: any[];
     if ($[7] === Symbol.for("react.memo_cache_sentinel")) {
-      t4 = [];
+      t4 = [] as any[];
       $[7] = t4;
     } else {
-      t4 = $[7];
+      t4 = $[7] as any[];
     }
     antOnlyCommands = t4;
-    t3 = commands.filter(cmd_2 => !builtinNames.has(cmd_2.name) && !cmd_2.isHidden);
+    t3 = commands.filter((cmd_2: any) => !builtinNames.has(cmd_2.name) && !cmd_2.isHidden);
     $[3] = commands;
     $[4] = antOnlyCommands;
     $[5] = builtinCommands;
@@ -155,7 +155,7 @@ export function HelpV2(t0) {
   }
   let t8;
   if ($[34] !== dismissShortcut || $[35] !== exitState.keyName || $[36] !== exitState.pending) {
-    t8 = <Box marginTop={1}><Text dimColor={true}>{exitState.pending ? tf('common.pressAgainToExit', { key: exitState.keyName }) : <Text italic={true}>{cancelHint}</Text>}</Text></Box>;
+    t8 = <Box marginTop={1}><Text dimColor={true}>{exitState.pending ? tf('common.pressAgainToExit', { key: exitState.keyName ?? '' }) : <Text italic={true}>{cancelHint}</Text>}</Text></Box>;
     $[34] = dismissShortcut;
     $[35] = exitState.keyName;
     $[36] = exitState.pending;
